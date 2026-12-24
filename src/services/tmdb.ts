@@ -1,51 +1,65 @@
 
-const TMDB_BASE_URL = "https://api.themoviedb.org/3";
-const TMDB_IMAGE_BASE_URL = "https://image.tmdb.org/t/p";
+const BASE_URL = "https://api.themoviedb.org/3";
+const IMAGE_BASE_URL = "https://image.tmdb.org/t/p";
 
-const TMDB_TOKEN = import.meta.env.VITE_TMDB_ACCESS_TOKEN;
+const TMDB_TOKEN = import.meta.env.VITE_TMDB_TOKEN;
 
-export interface Movie {
+if (!TMDB_TOKEN) {
+  throw new Error(
+    "TMDB token is missing. Please check your .env file."
+  );
+}
+
+// -----------------------------
+// TypeScript Types
+// -----------------------------
+
+export interface TMDBMovie {
   id: number;
   title: string;
+  original_title: string;
   overview: string;
   poster_path: string | null;
   backdrop_path: string | null;
   release_date: string;
   vote_average: number;
-  vote_count?: number;
-  popularity?: number;
-  original_title?: string;
-  original_language?: string;
-  adult?: boolean;
-  genre_ids?: number[];
+  vote_count: number;
+  popularity: number;
+  genre_ids: number[];
+  adult: boolean;
+  original_language: string;
 }
 
-export interface Genre {
+export interface TMDBGenre {
   id: number;
   name: string;
 }
 
-export interface MovieVideo {
+export interface TMDBMovieResponse {
+  page: number;
+  results: TMDBMovie[];
+  total_pages: number;
+  total_results: number;
+}
+
+export interface TMDBCastMember {
+  id: number;
+  name: string;
+  character: string;
+  profile_path: string | null;
+  order: number;
+}
+
+export interface TMDBVideo {
   id: string;
   key: string;
   name: string;
   site: string;
   type: string;
   official: boolean;
-  published_at?: string;
-  size?: number;
 }
 
-export interface CastMember {
-  id: number;
-  name: string;
-  character: string;
-  profile_path: string | null;
-  order: number;
-  known_for_department?: string;
-}
-
-export interface CrewMember {
+export interface TMDBCrewMember {
   id: number;
   name: string;
   job: string;
@@ -53,126 +67,165 @@ export interface CrewMember {
   profile_path: string | null;
 }
 
-export interface MovieCredits {
-  cast: CastMember[];
-  crew: CrewMember[];
-}
-
-export interface ProductionCompany {
+export interface TMDBProductionCompany {
   id: number;
   name: string;
   logo_path: string | null;
   origin_country: string;
 }
 
-export interface MovieDetails extends Movie {
-  genres: Genre[];
-  runtime: number | null;
-  tagline: string;
-  status: string;
+export interface TMDBProductionCountry {
+  iso_3166_1: string;
+  name: string;
+}
 
-  videos: {
-    results: MovieVideo[];
+export interface TMDBSpokenLanguage {
+  english_name: string;
+  iso_639_1: string;
+  name: string;
+}
+
+export interface TMDBMovieDetails extends TMDBMovie {
+  genres: TMDBGenre[];
+  runtime: number | null;
+  status: string;
+  tagline: string;
+  budget: number;
+  revenue: number;
+  homepage: string | null;
+  imdb_id: string | null;
+
+  production_companies: TMDBProductionCompany[];
+  production_countries: TMDBProductionCountry[];
+  spoken_languages: TMDBSpokenLanguage[];
+
+  credits: {
+    cast: TMDBCastMember[];
+    crew: TMDBCrewMember[];
   };
 
-  credits: MovieCredits;
+  videos: {
+    results: TMDBVideo[];
+  };
 
-  budget?: number;
-  revenue?: number;
-  homepage?: string;
-  imdb_id?: string | null;
-  production_companies?: ProductionCompany[];
+  recommendations: TMDBMovieResponse;
+  similar: TMDBMovieResponse;
 }
 
-export interface MovieListResponse {
-  page: number;
-  results: Movie[];
-  total_pages: number;
-  total_results: number;
-}
+// -----------------------------
+// API Request Handler
+// -----------------------------
 
-interface TMDBErrorResponse {
-  status_message?: string;
-}
+async function tmdbFetch<T>(
+  endpoint: string,
+  params: Record<string, string> = {}
+): Promise<T> {
+  const url = new URL(`${BASE_URL}${endpoint}`);
 
-async function tmdbFetch<T>(endpoint: string): Promise<T> {
-  if (!TMDB_TOKEN) {
-    throw new Error(
-      "TMDB API token is missing. Add VITE_TMDB_ACCESS_TOKEN to your .env.local file."
-    );
-  }
+  url.searchParams.set("language", "en-US");
 
-  const response = await fetch(`${TMDB_BASE_URL}${endpoint}`, {
+  Object.entries(params).forEach(([key, value]) => {
+    url.searchParams.set(key, value);
+  });
+
+  const response = await fetch(url.toString(), {
+    method: "GET",
     headers: {
-      Authorization: `Bearer ${TMDB_TOKEN}`,
       accept: "application/json",
+      Authorization: `Bearer ${TMDB_TOKEN}`,
     },
   });
 
   if (!response.ok) {
-    let message = `TMDB request failed (${response.status}).`;
+    let message = `TMDB API error: ${response.status}`;
 
     try {
-      const errorData =
-        (await response.json()) as TMDBErrorResponse;
-
-      if (errorData.status_message) {
-        message = errorData.status_message;
-      }
+      const errorData = await response.json();
+      message = errorData.status_message || message;
     } catch {
-      // Keep the default error message if the response is not JSON.
+      // Keep the default error message.
     }
 
     throw new Error(message);
   }
 
-  return (await response.json()) as T;
+  return response.json() as Promise<T>;
 }
 
-export async function getTrendingMovies(
-  page = 1
-): Promise<MovieListResponse> {
-  return tmdbFetch<MovieListResponse>(
-    `/trending/movie/week?language=en-US&page=${page}`
-  );
+// -----------------------------
+// Image URL Helper
+// -----------------------------
+
+export function getImageUrl(
+  path: string | null,
+  size: string = "w500"
+): string | null {
+  if (!path) return null;
+
+  return `${IMAGE_BASE_URL}/${size}${path}`;
 }
 
-export async function searchMovies(
+// -----------------------------
+// Movie Categories
+// -----------------------------
+
+export const getTrendingMovies = () =>
+  tmdbFetch<TMDBMovieResponse>("/trending/movie/week");
+
+export const getPopularMovies = () =>
+  tmdbFetch<TMDBMovieResponse>("/movie/popular");
+
+export const getTopRatedMovies = () =>
+  tmdbFetch<TMDBMovieResponse>("/movie/top_rated");
+
+export const getUpcomingMovies = () =>
+  tmdbFetch<TMDBMovieResponse>("/movie/upcoming", {
+    region: "IN",
+  });
+
+export const getNowPlayingMovies = () =>
+  tmdbFetch<TMDBMovieResponse>("/movie/now_playing", {
+    region: "IN",
+  });
+
+// -----------------------------
+// Genres
+// -----------------------------
+
+export const getMovieGenres = () =>
+  tmdbFetch<{ genres: TMDBGenre[] }>("/genre/movie/list");
+
+export const getMoviesByGenre = (
+  genreId: number,
+  page: number = 1
+) =>
+  tmdbFetch<TMDBMovieResponse>("/discover/movie", {
+    with_genres: String(genreId),
+    page: String(page),
+    sort_by: "popularity.desc",
+  });
+
+// -----------------------------
+// Search
+// -----------------------------
+
+export const searchMovies = (
   query: string,
-  page = 1
-): Promise<MovieListResponse> {
-  const params = new URLSearchParams({
+  page: number = 1
+) =>
+  tmdbFetch<TMDBMovieResponse>("/search/movie", {
     query,
     page: String(page),
-    language: "en-US",
     include_adult: "false",
+    region: "IN",
   });
 
-  return tmdbFetch<MovieListResponse>(
-    `/search/movie?${params.toString()}`
-  );
-}
+// -----------------------------
+// Movie Details
+// -----------------------------
 
-export async function getMovieDetails(
-  id: string | number
-): Promise<MovieDetails> {
-  const params = new URLSearchParams({
-    language: "en-US",
-    append_to_response: "videos,credits",
+export const getMovieDetails = (movieId: number) =>
+  tmdbFetch<TMDBMovieDetails>(`/movie/${movieId}`, {
+    append_to_response:
+      "credits,videos,recommendations,similar",
   });
-
-  return tmdbFetch<MovieDetails>(
-    `/movie/${encodeURIComponent(String(id))}?${params.toString()}`
-  );
-}
-
-export function getPosterUrl(
-  path: string | null | undefined,
-  size = "w500"
-): string {
-  if (!path) {
-    return "https://placehold.co/500x750/111827/FFFFFF?text=No+Poster";
-  }
-
-  return `${TMDB_IMAGE_BASE_URL}/${size}${path}`;
-}
