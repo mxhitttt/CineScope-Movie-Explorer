@@ -1,0 +1,26 @@
+# CineScope - Movie Explorer
+
+CineScope is a movie discovery platform for exploring movies, trending titles, popular releases, and movie details.
+
+## Website
+
+- [Home](https://cinescope-moviee.netlify.app/)
+- [Explore Movies](https://cinescope-moviee.netlify.app/explore)
+
+## Features
+
+- Discover trending and popular movies.
+- Browse movies by genre.
+- Search for movies.
+- Explore movie details, cast, and trailers.
+- Manage personal watchlists.
+- User authentication and dashboard.
+
+## Technology
+
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- TMDB API
+- Supabase

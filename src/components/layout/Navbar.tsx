@@ -29,6 +29,10 @@ function Navbar() {
   const [searchQuery, setSearchQuery] = useState("");
   const [user, setUser] = useState<User | null>(null);
 
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [logoutLoading, setLogoutLoading] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
   useEffect(() => {
     let mounted = true;
 
@@ -50,20 +54,57 @@ function Navbar() {
     };
   }, []);
 
+  const username = (
+    user?.user_metadata?.username ||
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.name ||
+    user?.email?.split("@")[0] ||
+    ""
+  ).trim();
+
+  const firstName = username.split(/\s+/)[0] || "";
+
   const closeMenu = () => {
     setMenuOpen(false);
   };
 
-  const handleLogout = async () => {
-    const { error } = await supabase.auth.signOut();
+  const handleLogout = () => {
+    setLogoutError("");
+    setLogoutConfirmOpen(true);
+  };
 
-    if (error) {
-      console.error("Logout failed:", error.message);
-      return;
+  const confirmLogout = async () => {
+    if (logoutLoading) return;
+
+    setLogoutLoading(true);
+    setLogoutError("");
+
+    try {
+      const { error } = await supabase.auth.signOut();
+
+      if (error) throw error;
+
+      setLogoutConfirmOpen(false);
+      closeMenu();
+      navigate("/");
+    } catch (err) {
+      console.error("Logout failed:", err);
+
+      setLogoutError(
+        err instanceof Error
+          ? err.message
+          : "Unable to log out. Please try again."
+      );
+    } finally {
+      setLogoutLoading(false);
     }
+  };
 
-    closeMenu();
-    navigate("/");
+  const cancelLogout = () => {
+    if (logoutLoading) return;
+
+    setLogoutConfirmOpen(false);
+    setLogoutError("");
   };
 
   const handleSearch = (e: FormEvent<HTMLFormElement>) => {
@@ -93,6 +134,23 @@ function Navbar() {
         ? "bg-[#E50914]/10 text-[#E50914]"
         : "text-[#A3A3A3] hover:bg-[#E50914]/10 hover:text-[#E50914]"
     }`;
+
+  // Reusable account avatar.
+  const ProfileAvatar = ({ mobile = false }: { mobile?: boolean }) => (
+    <span
+      className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E50914]/40 bg-[#171717] font-bold text-white transition hover:border-[#E50914] ${
+        mobile ? "size-10" : "size-10"
+      }`}
+    >
+      {firstName ? (
+        <span className="text-base font-black uppercase">
+          {firstName.charAt(0)}
+        </span>
+      ) : (
+        <UserRound size={19} />
+      )}
+    </span>
+  );
 
   return (
     <header className="fixed left-0 right-0 top-0 z-50 border-b border-white/10 bg-[#090909]/95 backdrop-blur-xl">
@@ -135,7 +193,6 @@ function Navbar() {
         {/* Desktop Actions */}
         <div className="hidden shrink-0 items-center gap-3 xl:flex">
 
-          {/* Search */}
           <form
             onSubmit={handleSearch}
             className={`flex h-10 items-center overflow-hidden rounded-full border transition-all duration-300 ${
@@ -166,16 +223,15 @@ function Navbar() {
             )}
           </form>
 
-          {/* Account */}
           {user ? (
             <>
               <Link
                 to="/dashboard"
                 aria-label="My Profile"
-                title="My Profile"
-                className="rounded-full border border-[#292929] p-2.5 text-[#A3A3A3] transition hover:border-[#E50914] hover:text-[#E50914]"
+                title={firstName || "My Profile"}
+                className="rounded-full transition hover:scale-105"
               >
-                <UserRound size={19} />
+                <ProfileAvatar />
               </Link>
 
               <button
@@ -204,10 +260,11 @@ function Navbar() {
             <Link
               to="/dashboard"
               aria-label="My Profile"
+              title={firstName || "My Profile"}
               onClick={closeMenu}
-              className="rounded-full border border-[#292929] p-2.5 text-white transition hover:border-[#E50914] hover:text-[#E50914]"
+              className="rounded-full transition hover:scale-105"
             >
-              <UserRound size={19} />
+              <ProfileAvatar mobile />
             </Link>
           ) : (
             <Link
@@ -230,12 +287,11 @@ function Navbar() {
         </div>
       </nav>
 
-      {/* Mobile and Tablet Navigation */}
+      {/* Mobile Navigation */}
       {menuOpen && (
         <div className="border-t border-white/10 bg-[#090909] px-4 py-5 shadow-2xl xl:hidden">
           <div className="mx-auto flex max-w-xl flex-col gap-2">
 
-            {/* Search */}
             <form
               onSubmit={handleSearch}
               className="mb-3 flex items-center gap-3 rounded-xl border border-[#333333] bg-[#171717] px-4 py-3"
@@ -259,7 +315,6 @@ function Navbar() {
               </button>
             </form>
 
-            {/* Main Navigation */}
             {navLinks.map((link) => (
               <NavLink
                 key={link.href}
@@ -272,7 +327,6 @@ function Navbar() {
               </NavLink>
             ))}
 
-            {/* Account Actions */}
             {user && (
               <>
                 <div className="my-2 border-t border-white/10" />
@@ -280,9 +334,10 @@ function Navbar() {
                 <Link
                   to="/dashboard"
                   onClick={closeMenu}
-                  className="rounded-xl px-4 py-3.5 text-sm font-semibold text-[#A3A3A3] transition hover:bg-[#E50914]/10 hover:text-[#E50914]"
+                  className="flex items-center gap-3 rounded-xl px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-[#E50914]/10"
                 >
-                  My Profile
+                  <ProfileAvatar mobile />
+                  <span>{firstName || "My Profile"}</span>
                 </Link>
 
                 <button
@@ -295,6 +350,63 @@ function Navbar() {
                 </button>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Logout Confirmation Modal */}
+      {logoutConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 px-4 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-title"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#171717] p-6 shadow-2xl sm:p-8">
+
+            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-[#E50914]/10">
+              <LogOut size={30} className="text-[#E50914]" />
+            </div>
+
+            <h2
+              id="logout-title"
+              className="text-center text-2xl font-bold text-white"
+            >
+              Ready to Leave?
+            </h2>
+
+            <p className="mt-3 text-center text-sm leading-6 text-zinc-400">
+              Are you sure you want to log out of your CineScope account?
+            </p>
+
+            {logoutError && (
+              <p
+                role="alert"
+                className="mt-4 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-400"
+              >
+                {logoutError}
+              </p>
+            )}
+
+            <div className="mt-7 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={logoutLoading}
+                onClick={cancelLogout}
+                className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                disabled={logoutLoading}
+                onClick={confirmLogout}
+                className="rounded-xl bg-[#E50914] px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {logoutLoading ? "Logging out..." : "Yes, Logout"}
+              </button>
+            </div>
           </div>
         </div>
       )}

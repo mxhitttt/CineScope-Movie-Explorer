@@ -1,8 +1,19 @@
 
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Film, Eye, EyeOff, ArrowRight } from "lucide-react";
+import {
+  Film,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  CheckCircle2,
+  PartyPopper,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { supabase } from "../lib/supabase";
+
+type PopupType = "welcome" | "signup" | null;
 
 function Auth() {
   const navigate = useNavigate();
@@ -15,59 +26,78 @@ function Auth() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [popup, setPopup] = useState<PopupType>(null);
+  const [emailConfirmation, setEmailConfirmation] = useState(false);
 
   const toggleMode = () => {
     setSearchParams({ mode: isLogin ? "signup" : "login" });
     setError("");
-    setMessage("");
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
     setLoading(true);
-    setMessage("");
     setError("");
+    setPopup(null);
 
     try {
       if (isLogin) {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
+        const { error: loginError } =
+          await supabase.auth.signInWithPassword({
+            email,
+            password,
+          });
 
-        if (error) throw error;
+        if (loginError) throw loginError;
 
-        navigate("/dashboard");
+        setPopup("welcome");
       } else {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { username },
-          },
-        });
+        const { data, error: signupError } =
+          await supabase.auth.signUp({
+            email,
+            password,
+            options: {
+              data: { username },
+            },
+          });
 
-        if (error) throw error;
+        if (signupError) throw signupError;
 
-        if (data.session) {
-          navigate("/dashboard");
-        } else {
-          setMessage(
-            "Account created! Please check your email to confirm your account."
-          );
-        }
+        setEmailConfirmation(!data.session);
+        setPopup("signup");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again."
+      );
     } finally {
       setLoading(false);
     }
   };
 
+  const handlePopupContinue = () => {
+    setPopup(null);
+
+    if (popup === "welcome") {
+      navigate("/dashboard");
+      return;
+    }
+
+    if (popup === "signup" && !emailConfirmation) {
+      navigate("/dashboard");
+    } else if (popup === "signup" && emailConfirmation) {
+      setSearchParams({ mode: "login" });
+      setUsername("");
+      setPassword("");
+    }
+  };
+
   return (
-    <div className="flex min-h-[calc(100vh-80px)] items-center justify-center bg-[#090909] px-4 py-12">
+    <div className="relative flex min-h-[calc(100vh-80px)] items-center justify-center overflow-hidden bg-[#090909] px-4 py-12">
       <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#171717] p-6 shadow-2xl sm:p-9">
         <Link
           to="/explore"
@@ -127,6 +157,7 @@ function Auth() {
             <label className="mb-2 block text-sm text-gray-300">
               Password
             </label>
+
             <div className="relative">
               <input
                 type={showPassword ? "text" : "password"}
@@ -137,6 +168,7 @@ function Auth() {
                 placeholder="Minimum 6 characters"
                 className="w-full rounded-xl border border-white/10 bg-[#090909] px-4 py-3 pr-12 text-white outline-none transition focus:border-[#E50914]"
               />
+
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
@@ -157,15 +189,6 @@ function Auth() {
             </p>
           )}
 
-          {message && (
-            <p
-              role="status"
-              className="rounded-xl border border-green-500/20 bg-green-500/10 p-3 text-sm text-green-400"
-            >
-              {message}
-            </p>
-          )}
-
           <button
             type="submit"
             disabled={loading}
@@ -176,6 +199,7 @@ function Auth() {
               : isLogin
                 ? "Log In"
                 : "Create Account"}
+
             {!loading && <ArrowRight size={18} />}
           </button>
         </form>
@@ -196,6 +220,130 @@ function Auth() {
           </button>
         </div>
       </div>
+
+      {/* Success / Welcome Popup */}
+      {popup && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-black/80 px-4 py-6 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="auth-popup-title"
+        >
+          {/* Confetti only for signup */}
+          {popup === "signup" && (
+            <>
+              <style>{`
+                @keyframes confetti-fall {
+                  0% {
+                    transform: translate3d(0, -10vh, 0) rotate(0deg);
+                    opacity: 1;
+                  }
+                  100% {
+                    transform: translate3d(var(--drift), 110vh, 0) rotate(900deg);
+                    opacity: 0;
+                  }
+                }
+                .confetti-piece {
+                  position: absolute;
+                  top: -20px;
+                  left: var(--left);
+                  width: 9px;
+                  height: 15px;
+                  border-radius: 2px;
+                  background: var(--piece-color);
+                  animation: confetti-fall var(--duration) linear var(--delay) infinite;
+                  pointer-events: none;
+                }
+              `}</style>
+
+              {Array.from({ length: 65 }).map((_, index) => {
+                const colors = [
+                  "#E50914",
+                  "#FFD700",
+                  "#00D4FF",
+                  "#FFFFFF",
+                  "#22C55E",
+                  "#FF7A00",
+                  "#C084FC",
+                ];
+
+                return (
+                  <span
+                    key={index}
+                    className="confetti-piece"
+                    style={
+                      {
+                        "--left": `${(index * 37) % 100}%`,
+                        "--drift": `${((index % 2 ? 1 : -1) * (30 + (index % 80)))}px`,
+                        "--duration": `${3 + (index % 5)}s`,
+                        "--delay": `${(index % 15) * 0.12}s`,
+                        "--piece-color": colors[index % colors.length],
+                      } as React.CSSProperties
+                    }
+                  />
+                );
+              })}
+            </>
+          )}
+
+          <div className="relative z-10 w-full max-w-md animate-[popup-in_0.35s_ease-out] rounded-3xl border border-white/10 bg-[#171717] p-7 text-center shadow-[0_0_80px_rgba(229,9,20,0.15)] sm:p-9">
+            <button
+              type="button"
+              onClick={handlePopupContinue}
+              aria-label="Close popup"
+              className="absolute right-4 top-4 rounded-full p-2 text-zinc-400 transition hover:bg-white/10 hover:text-white"
+            >
+              <X size={19} />
+            </button>
+
+            <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-[#E50914]/10">
+              {popup === "signup" ? (
+                <PartyPopper size={38} className="text-[#E50914]" />
+              ) : (
+                <CheckCircle2 size={40} className="text-green-500" />
+              )}
+            </div>
+
+            {popup === "signup" && (
+              <div className="mb-3 flex items-center justify-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-[#E50914]">
+                <Sparkles size={16} />
+                Celebration Time
+                <Sparkles size={16} />
+              </div>
+            )}
+
+            <h2
+              id="auth-popup-title"
+              className="text-2xl font-extrabold text-white sm:text-3xl"
+            >
+              {popup === "welcome"
+                ? "Welcome Back!"
+                : "Account Created Successfully!"}
+            </h2>
+
+            <p className="mt-4 text-sm leading-7 text-zinc-400">
+              {popup === "welcome"
+                ? "Great to see you again! Your CineScope movie experience is waiting for you."
+                : emailConfirmation
+                  ? "Your account has been created. Please check your email and confirm your address before logging in."
+                  : "Your CineScope journey starts now. Discover movies, save your favourites and build your watchlist!"}
+            </p>
+
+            <button
+              type="button"
+              onClick={handlePopupContinue}
+              className="mt-8 flex w-full items-center justify-center gap-2 rounded-xl bg-[#E50914] px-5 py-3.5 font-semibold text-white transition hover:bg-red-700"
+            >
+              {popup === "welcome"
+                ? "Continue to Dashboard"
+                : emailConfirmation
+                  ? "Continue to Login"
+                  : "Let's Explore"}
+              <ArrowRight size={18} />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

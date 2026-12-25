@@ -5,9 +5,21 @@ const IMAGE_BASE_URL = "https://image.tmdb.org/t/p";
 const TMDB_TOKEN = import.meta.env.VITE_TMDB_TOKEN;
 
 if (!TMDB_TOKEN) {
-  throw new Error(
-    "TMDB token is missing. Please check your .env file."
-  );
+  throw new Error("TMDB token is missing. Please check your .env file.");
+}
+
+const API_HEADERS = {
+  accept: "application/json",
+  Authorization: `Bearer ${TMDB_TOKEN}`,
+};
+
+// -----------------------------
+// Pagination Helper
+// -----------------------------
+
+function getPageParam(page: number): string {
+  const safePage = Math.min(500, Math.max(1, Math.floor(page)));
+  return String(safePage);
 }
 
 // -----------------------------
@@ -94,20 +106,16 @@ export interface TMDBMovieDetails extends TMDBMovie {
   revenue: number;
   homepage: string | null;
   imdb_id: string | null;
-
   production_companies: TMDBProductionCompany[];
   production_countries: TMDBProductionCountry[];
   spoken_languages: TMDBSpokenLanguage[];
-
   credits: {
     cast: TMDBCastMember[];
     crew: TMDBCrewMember[];
   };
-
   videos: {
     results: TMDBVideo[];
   };
-
   recommendations: TMDBMovieResponse;
   similar: TMDBMovieResponse;
 }
@@ -124,16 +132,12 @@ async function tmdbFetch<T>(
 
   url.searchParams.set("language", "en-US");
 
-  Object.entries(params).forEach(([key, value]) => {
+  for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value);
-  });
+  }
 
-  const response = await fetch(url.toString(), {
-    method: "GET",
-    headers: {
-      accept: "application/json",
-      Authorization: `Bearer ${TMDB_TOKEN}`,
-    },
+  const response = await fetch(url, {
+    headers: API_HEADERS,
   });
 
   if (!response.ok) {
@@ -169,23 +173,31 @@ export function getImageUrl(
 // Movie Categories
 // -----------------------------
 
-export const getTrendingMovies = () =>
-  tmdbFetch<TMDBMovieResponse>("/trending/movie/week");
-
-export const getPopularMovies = () =>
-  tmdbFetch<TMDBMovieResponse>("/movie/popular");
-
-export const getTopRatedMovies = () =>
-  tmdbFetch<TMDBMovieResponse>("/movie/top_rated");
-
-export const getUpcomingMovies = () =>
-  tmdbFetch<TMDBMovieResponse>("/movie/upcoming", {
-    region: "IN",
+export const getTrendingMovies = (page: number = 1) =>
+  tmdbFetch<TMDBMovieResponse>("/trending/movie/week", {
+    page: getPageParam(page),
   });
 
-export const getNowPlayingMovies = () =>
+export const getPopularMovies = (page: number = 1) =>
+  tmdbFetch<TMDBMovieResponse>("/movie/popular", {
+    page: getPageParam(page),
+  });
+
+export const getTopRatedMovies = (page: number = 1) =>
+  tmdbFetch<TMDBMovieResponse>("/movie/top_rated", {
+    page: getPageParam(page),
+  });
+
+export const getUpcomingMovies = (page: number = 1) =>
+  tmdbFetch<TMDBMovieResponse>("/movie/upcoming", {
+    region: "IN",
+    page: getPageParam(page),
+  });
+
+export const getNowPlayingMovies = (page: number = 1) =>
   tmdbFetch<TMDBMovieResponse>("/movie/now_playing", {
     region: "IN",
+    page: getPageParam(page),
   });
 
 // -----------------------------
@@ -201,7 +213,7 @@ export const getMoviesByGenre = (
 ) =>
   tmdbFetch<TMDBMovieResponse>("/discover/movie", {
     with_genres: String(genreId),
-    page: String(page),
+    page: getPageParam(page),
     sort_by: "popularity.desc",
   });
 
@@ -215,7 +227,7 @@ export const searchMovies = (
 ) =>
   tmdbFetch<TMDBMovieResponse>("/search/movie", {
     query,
-    page: String(page),
+    page: getPageParam(page),
     include_adult: "false",
     region: "IN",
   });
@@ -226,6 +238,5 @@ export const searchMovies = (
 
 export const getMovieDetails = (movieId: number) =>
   tmdbFetch<TMDBMovieDetails>(`/movie/${movieId}`, {
-    append_to_response:
-      "credits,videos,recommendations,similar",
+    append_to_response: "credits,videos,recommendations,similar",
   });

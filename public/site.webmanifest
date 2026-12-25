@@ -1,0 +1,12 @@
+
+{
+  "name": "CineScope - Movie Explorer",
+  "short_name": "CineScope",
+  "description": "Discover trending movies, explore genres, watch trailers, and manage your personal watchlist.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#090909",
+  "theme_color": "#E50914",
+  "orientation": "portrait-primary"
+}

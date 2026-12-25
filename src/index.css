@@ -1,11 +1,9 @@
 
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@500;600;700;800&display=swap");
-
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", sans-serif;
-  --font-display: "Montserrat", sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Montserrat", "Arial", sans-serif;
 
   --color-brand: #E50914;
   --color-background: #090909;
@@ -14,12 +12,13 @@
 }
 
 :root {
-  font-family: "Inter", sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #FFFFFF;
   background: #090909;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 * {
@@ -36,7 +35,6 @@ body {
   min-height: 100vh;
   background: #090909;
 }
-
 
 .hero-background {
   animation: cinematicZoom 9s ease-in-out both;
@@ -61,6 +59,7 @@ body {
     opacity: 0.45;
     transform: scale(1.08);
   }
+
   to {
     opacity: 1;
     transform: scale(1);
@@ -72,6 +71,7 @@ body {
     opacity: 0;
     transform: translateY(24px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);

@@ -1,12 +1,31 @@
 
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 import ProtectedRoute from "./components/layout/ProtectedRoute";
-import MovieDetails from "./pages/MovieDetails";
+
+// Keep Explore eager because it is the initial landing page.
 import Explore from "./pages/Explore";
-import Dashboard from "./pages/Dashboard";
-import Auth from "./pages/Auth";
+
+// Load other pages only when their routes are visited.
+const MovieDetails = lazy(() => import("./pages/MovieDetails"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Auth = lazy(() => import("./pages/Auth"));
+const Watchlist = lazy(() => import("./pages/Watchlist"));
+
+function PageLoader() {
+  return (
+    <div
+      className="flex min-h-[60vh] w-full items-center justify-center bg-[#090909]"
+      role="status"
+      aria-label="Loading page"
+    >
+      <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#292929] border-t-[#E50914]" />
+    </div>
+  );
+}
 
 function App() {
   return (
@@ -15,21 +34,32 @@ function App() {
         <Navbar />
 
         <main className="flex-1 pt-20">
-          <Routes>
-            <Route path="/" element={<Explore />} />
-            <Route path="/explore" element={<Explore />} />
-            <Route path="/movie/:id" element={<MovieDetails />} />
-            <Route path="/auth" element={<Auth />} />
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              <Route path="/" element={<Explore />} />
+              <Route path="/explore" element={<Explore />} />
+              <Route path="/movie/:id" element={<MovieDetails />} />
+              <Route path="/auth" element={<Auth />} />
 
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute>
-                  <Dashboard />
-                </ProtectedRoute>
-              }
-            />
-          </Routes>
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <Dashboard />
+                  </ProtectedRoute>
+                }
+              />
+
+              <Route
+                path="/watchlist"
+                element={
+                  <ProtectedRoute>
+                    <Watchlist />
+                  </ProtectedRoute>
+                }
+              />
+            </Routes>
+          </Suspense>
         </main>
 
         <Footer />

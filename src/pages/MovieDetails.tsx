@@ -1,10 +1,11 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  Bookmark,
   CalendarDays,
   Check,
   Clock3,
@@ -31,6 +32,14 @@ import {
   getYouTubeTrailerUrl,
 } from "../services/movieDetails";
 
+import {
+  getCurrentWatchlistUser,
+  getWatchlistMovieIds,
+  addMovieToWatchlist,
+  removeMovieFromWatchlist,
+  subscribeToWatchlistAuth,
+} from "../services/watchlist";
+
 type CastMember = {
   id: number;
   name: string;
@@ -56,6 +65,12 @@ type ProductionCompany = {
 type ProductionCountry = {
   iso_3166_1: string;
   name: string;
+};
+
+type WatchlistMovie = {
+  id: number;
+  title: string;
+  poster_path: string | null;
 };
 
 function formatRuntime(minutes?: number | null) {
@@ -119,43 +134,97 @@ function FloatingBackButton() {
   );
 }
 
-function MovieCard({ movie }: { movie: TMDBMovie }) {
+function MovieCard({
+  movie,
+  isInWatchlist,
+  isSaving,
+  onToggleWatchlist,
+}: {
+  movie: TMDBMovie;
+  isInWatchlist: boolean;
+  isSaving: boolean;
+  onToggleWatchlist: (movie: WatchlistMovie) => void;
+}) {
   return (
-    <Link to={`/movie/${movie.id}`} className="group min-w-0">
+    <div className="group min-w-0">
       <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-white/[0.07] bg-[#171717]">
-        {movie.poster_path ? (
-          <img
-            src={getImageUrl(movie.poster_path, "w500") ?? undefined}
-            alt={movie.title}
-            loading="lazy"
-            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-white/20">
-            <Film size={36} />
+        <Link
+          to={`/movie/${movie.id}`}
+          aria-label={`View ${movie.title} details`}
+          className="absolute inset-0 z-0"
+        >
+          {movie.poster_path ? (
+            <img
+              src={getImageUrl(movie.poster_path, "w500") ?? undefined}
+              alt={movie.title}
+              loading="lazy"
+              className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-white/20">
+              <Film size={36} />
+            </div>
+          )}
+
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-70 transition group-hover:opacity-100" />
+
+          <div className="absolute bottom-3 left-3 flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-xs font-semibold text-white backdrop-blur">
+            <Star size={12} className="fill-[#E50914] text-[#E50914]" />
+            {movie.vote_average?.toFixed(1) ?? "N/A"}
           </div>
-        )}
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-70 transition group-hover:opacity-100" />
+          <div className="absolute right-3 top-3 flex size-8 translate-y-1 items-center justify-center rounded-full bg-[#E50914] text-white opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100">
+            <ArrowUpRight size={17} />
+          </div>
+        </Link>
 
-        <div className="absolute bottom-3 left-3 flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-xs font-semibold text-white backdrop-blur">
-          <Star size={12} className="fill-[#E50914] text-[#E50914]" />
-          {movie.vote_average?.toFixed(1) ?? "N/A"}
-        </div>
-
-        <div className="absolute right-3 top-3 flex size-8 translate-y-1 items-center justify-center rounded-full bg-[#E50914] text-white opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100">
-          <ArrowUpRight size={17} />
-        </div>
+        <button
+          type="button"
+          disabled={isSaving}
+          onClick={() =>
+            onToggleWatchlist({
+              id: movie.id,
+              title: movie.title,
+              poster_path: movie.poster_path ?? null,
+            })
+          }
+          aria-label={
+            isInWatchlist
+              ? `Remove ${movie.title} from watchlist`
+              : `Add ${movie.title} to watchlist`
+          }
+          title={
+            isInWatchlist
+              ? "Remove from Watchlist"
+              : "Add to Watchlist"
+          }
+          className={`absolute right-3 bottom-3 z-10 flex size-10 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition duration-300 disabled:cursor-not-allowed disabled:opacity-50 ${
+            isInWatchlist
+              ? "border-[#E50914] bg-[#E50914] text-white"
+              : "border-white/20 bg-black/75 text-white hover:border-[#E50914] hover:bg-[#E50914]"
+          }`}
+        >
+          {isInWatchlist ? (
+            <Check size={17} strokeWidth={2.5} />
+          ) : (
+            <Bookmark size={17} />
+          )}
+        </button>
       </div>
 
-      <h3 className="mt-3 line-clamp-1 text-sm font-semibold text-white transition group-hover:text-[#E50914]">
-        {movie.title}
-      </h3>
+      <Link
+        to={`/movie/${movie.id}`}
+        className="block"
+      >
+        <h3 className="mt-3 line-clamp-1 text-sm font-semibold text-white transition group-hover:text-[#E50914]">
+          {movie.title}
+        </h3>
 
-      <p className="mt-1 text-xs text-[#A3A3A3]">
-        {movie.release_date?.slice(0, 4) || "Release year unavailable"}
-      </p>
-    </Link>
+        <p className="mt-1 text-xs text-[#A3A3A3]">
+          {movie.release_date?.slice(0, 4) || "Release year unavailable"}
+        </p>
+      </Link>
+    </div>
   );
 }
 
@@ -166,6 +235,19 @@ function MovieDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Watchlist state
+  const [userId, setUserId] = useState<string | null>(null);
+  const [watchlistIds, setWatchlistIds] = useState<Set<number>>(
+    new Set()
+  );
+  const [savingIds, setSavingIds] = useState<Set<number>>(
+    new Set()
+  );
+  const savingIdsRef = useRef<Set<number>>(new Set());
+  const [watchlistMessage, setWatchlistMessage] = useState("");
+  const [showLoginLink, setShowLoginLink] = useState(false);
+
+  // Load movie details
   useEffect(() => {
     let active = true;
 
@@ -203,6 +285,142 @@ function MovieDetails() {
       active = false;
     };
   }, [id]);
+
+  // Load and synchronize the user's watchlist
+  useEffect(() => {
+    let active = true;
+
+    async function loadUserWatchlist(currentUserId: string) {
+      try {
+        const ids = await getWatchlistMovieIds(currentUserId);
+
+        if (active) {
+          setWatchlistIds(new Set(ids));
+        }
+      } catch {
+        if (active) {
+          setWatchlistIds(new Set());
+        }
+      }
+    }
+
+    async function loadInitialUser() {
+      try {
+        const user = await getCurrentWatchlistUser();
+
+        if (!active) return;
+
+        setUserId(user.id);
+        await loadUserWatchlist(user.id);
+      } catch {
+        if (active) {
+          setUserId(null);
+          setWatchlistIds(new Set());
+        }
+      }
+    }
+
+    loadInitialUser();
+
+    const {
+      data: { subscription },
+    } = subscribeToWatchlistAuth((nextUserId) => {
+      if (!active) return;
+
+      setUserId(nextUserId);
+      setWatchlistMessage("");
+      setShowLoginLink(false);
+
+      if (!nextUserId) {
+        setWatchlistIds(new Set());
+        return;
+      }
+
+      loadUserWatchlist(nextUserId);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  // Optimistic update: update the bookmark immediately, then sync with Supabase.
+  const handleToggleWatchlist = useCallback(
+    async (targetMovie: WatchlistMovie) => {
+      if (!userId) {
+        setWatchlistMessage("Please sign in to manage your watchlist.");
+        setShowLoginLink(true);
+        return;
+      }
+
+      if (savingIdsRef.current.has(targetMovie.id)) return;
+
+      savingIdsRef.current.add(targetMovie.id);
+      setSavingIds((previous) => {
+        const next = new Set(previous);
+        next.add(targetMovie.id);
+        return next;
+      });
+
+      setWatchlistMessage("");
+      setShowLoginLink(false);
+
+      const wasSaved = watchlistIds.has(targetMovie.id);
+
+      // Reflect the desired state immediately.
+      setWatchlistIds((previous) => {
+        const next = new Set(previous);
+        if (wasSaved) next.delete(targetMovie.id);
+        else next.add(targetMovie.id);
+        return next;
+      });
+
+      try {
+        if (wasSaved) {
+          await removeMovieFromWatchlist(targetMovie.id, userId);
+          setWatchlistMessage(
+            `${targetMovie.title} removed from your watchlist.`
+          );
+        } else {
+          await addMovieToWatchlist(
+            {
+              id: targetMovie.id,
+              title: targetMovie.title,
+              poster_path: targetMovie.poster_path,
+            },
+            userId
+          );
+          setWatchlistMessage(
+            `${targetMovie.title} added to your watchlist.`
+          );
+        }
+      } catch (error) {
+        // Restore the previous bookmark state if Supabase rejects the change.
+        setWatchlistIds((previous) => {
+          const next = new Set(previous);
+          if (wasSaved) next.add(targetMovie.id);
+          else next.delete(targetMovie.id);
+          return next;
+        });
+
+        setWatchlistMessage(
+          error instanceof Error
+            ? error.message
+            : "Something went wrong. Please try again."
+        );
+        setShowLoginLink(false);
+      } finally {
+        savingIdsRef.current.delete(targetMovie.id);
+        setSavingIds((previous) => {
+          const next = new Set(previous);
+          next.delete(targetMovie.id);
+          return next;
+        });
+      }
+    },
+    [userId, watchlistIds]
+  );
 
   if (loading) {
     return (
@@ -311,6 +529,9 @@ function MovieDetails() {
 
   const genres = (movie.genres ?? []) as MovieGenre[];
 
+  const isMainMovieSaved = watchlistIds.has(movie.id);
+  const isMainMovieSaving = savingIds.has(movie.id);
+
   return (
     <main className="min-h-screen bg-[#090909] text-white">
       <FloatingBackButton />
@@ -409,6 +630,35 @@ function MovieDetails() {
                     <ArrowUpRight size={15} />
                   </a>
                 )}
+
+                <button
+                  type="button"
+                  disabled={isMainMovieSaving}
+                  onClick={() =>
+                    handleToggleWatchlist({
+                      id: movie.id,
+                      title: movie.title,
+                      poster_path: movie.poster_path ?? null,
+                    })
+                  }
+                  className={`inline-flex min-h-12 items-center justify-center gap-2.5 rounded-xl border px-6 py-3 text-sm font-bold transition duration-300 disabled:cursor-not-allowed disabled:opacity-60 ${
+                    isMainMovieSaved
+                      ? "border-[#E50914] bg-[#E50914] text-white hover:bg-[#c90812]"
+                      : "border-white/20 bg-white/[0.07] text-white backdrop-blur hover:border-[#E50914] hover:bg-[#E50914]"
+                  }`}
+                >
+                  {isMainMovieSaved ? (
+                    <Check size={17} />
+                  ) : (
+                    <Bookmark size={17} />
+                  )}
+
+                  {isMainMovieSaving
+                    ? "Updating..."
+                    : isMainMovieSaved
+                      ? "Added to Watchlist"
+                      : "Add to Watchlist"}
+                </button>
 
                 {movie.homepage && (
                   <a
@@ -860,7 +1110,13 @@ function MovieDetails() {
 
             <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {recommendations.map((item: TMDBMovie) => (
-                <MovieCard key={item.id} movie={item} />
+                <MovieCard
+                  key={item.id}
+                  movie={item}
+                  isInWatchlist={watchlistIds.has(item.id)}
+                  isSaving={savingIds.has(item.id)}
+                  onToggleWatchlist={handleToggleWatchlist}
+                />
               ))}
             </div>
           </div>
@@ -884,7 +1140,13 @@ function MovieDetails() {
 
           <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {similarMovies.map((item: TMDBMovie) => (
-              <MovieCard key={item.id} movie={item} />
+              <MovieCard
+                key={item.id}
+                movie={item}
+                isInWatchlist={watchlistIds.has(item.id)}
+                isSaving={savingIds.has(item.id)}
+                onToggleWatchlist={handleToggleWatchlist}
+              />
             ))}
           </div>
         </section>
@@ -919,6 +1181,48 @@ function MovieDetails() {
           </div>
         </div>
       </section>
+
+      {/* WATCHLIST NOTIFICATION */}
+      {watchlistMessage && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-4 right-4 z-[200] mx-auto flex max-w-md items-center gap-3 rounded-xl border border-white/10 bg-[#171717] px-4 py-4 text-sm text-white shadow-2xl shadow-black/50 sm:left-auto sm:right-6"
+        >
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E50914]/10 text-[#E50914]">
+            {showLoginLink ? (
+              <Bookmark size={17} />
+            ) : (
+              <Check size={17} />
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <p className="leading-6">{watchlistMessage}</p>
+
+            {showLoginLink && (
+              <Link
+                to="/auth?mode=login"
+                className="mt-1 inline-flex font-bold text-[#E50914] transition hover:text-white"
+              >
+                Sign in now
+                <ArrowUpRight size={14} className="ml-1" />
+              </Link>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setWatchlistMessage("");
+              setShowLoginLink(false);
+            }}
+            aria-label="Dismiss notification"
+            className="shrink-0 text-white/50 transition hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+      )}
     </main>
   );
 }
