@@ -1,15 +1,13 @@
 
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 import ProtectedRoute from "./components/layout/ProtectedRoute";
 
-// Keep Explore eager because it is the initial landing page.
 import Explore from "./pages/Explore";
 
-// Load other pages only when their routes are visited.
 const MovieDetails = lazy(() => import("./pages/MovieDetails"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Auth = lazy(() => import("./pages/Auth"));
@@ -38,6 +36,10 @@ function App() {
             <Routes>
               <Route path="/" element={<Explore />} />
               <Route path="/explore" element={<Explore />} />
+              <Route path="/trending" element={<Explore />} />
+              <Route path="/popular" element={<Explore />} />
+              <Route path="/top-rated" element={<Explore />} />
+
               <Route path="/movie/:id" element={<MovieDetails />} />
               <Route path="/auth" element={<Auth />} />
 
@@ -58,6 +60,8 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>
         </main>

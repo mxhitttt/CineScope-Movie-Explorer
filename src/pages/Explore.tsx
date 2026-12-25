@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Search,
   Film,
@@ -10,10 +10,12 @@ import {
   Star,
   Play,
   ArrowUpRight,
-  Sparkles,
+  Volume2,
 } from "lucide-react";
+
 import MovieCard, { type Movie } from "../components/movie/MovieCard";
 import MovieCardSkeleton from "../components/movie/MovieCardSkeleton";
+
 import {
   getTrendingMovies,
   getPopularMovies,
@@ -27,6 +29,7 @@ import {
   type TMDBMovie,
   type TMDBGenre,
 } from "../services/tmdb";
+
 import {
   getCurrentWatchlistUser,
   getWatchlistMovieIds,
@@ -52,7 +55,18 @@ const CATEGORIES: { label: string; value: Category }[] = [
 
 const MAX_PAGES = 500;
 
-// Responsive TMDB image URLs for the featured hero.
+const CATEGORY_PATHS: Partial<Record<Category, string>> = {
+  trending: "/trending",
+  popular: "/popular",
+  "top-rated": "/top-rated",
+};
+
+const PATH_CATEGORIES: Record<string, Category> = {
+  "/trending": "trending",
+  "/popular": "popular",
+  "/top-rated": "top-rated",
+};
+
 function getResponsiveHeroImage(movie: TMDBMovie) {
   if (movie.backdrop_path) {
     const small = getImageUrl(movie.backdrop_path, "w780");
@@ -74,29 +88,80 @@ function getResponsiveHeroImage(movie: TMDBMovie) {
   };
 }
 
+function isCategory(value: string | null): value is Category {
+  return CATEGORIES.some((category) => category.value === value);
+}
+
 function Explore() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const [movies, setMovies] = useState<TMDBMovie[]>([]);
   const [genres, setGenres] = useState<TMDBGenre[]>([]);
   const [selectedCategory, setSelectedCategory] =
     useState<Category>("trending");
   const [selectedGenre, setSelectedGenre] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalResults, setTotalResults] = useState(0);
+
   const [retry, setRetry] = useState(0);
   const [featuredIndex, setFeaturedIndex] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
+  const [trailerUrl, setTrailerUrl] = useState<string | null>(null);
+  const [trailerLoading, setTrailerLoading] = useState(false);
 
   const [userId, setUserId] = useState<string | null>(null);
   const [watchlistIds, setWatchlistIds] = useState<number[]>([]);
-  const watchlistInFlightRef = useRef<Set<number>>(new Set());
-  const requestIdRef = useRef(0);
   const [watchlistMessage, setWatchlistMessage] = useState("");
 
-  // Load the current user's watchlist and listen for auth changes.
+  const watchlistInFlightRef = useRef<Set<number>>(new Set());
+  const requestIdRef = useRef(0);
+
+  // Sync filters with the current URL.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+
+    const categoryFromPath = PATH_CATEGORIES[location.pathname];
+    const categoryFromQuery = params.get("category");
+    const genreFromQuery = params.get("genre");
+
+    const nextCategory =
+      categoryFromPath ||
+      (isCategory(categoryFromQuery) ? categoryFromQuery : "trending");
+
+    const parsedGenre = genreFromQuery ? Number(genreFromQuery) : null;
+
+    const nextGenre =
+      parsedGenre !== null &&
+      Number.isInteger(parsedGenre) &&
+      parsedGenre > 0
+        ? parsedGenre
+        : null;
+
+    setSelectedCategory(nextCategory);
+    setSelectedGenre(nextGenre);
+    setSearchQuery(params.get("search") || "");
+    setPage(1);
+    setFeaturedIndex(0);
+
+    if (location.pathname === "/") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      window.requestAnimationFrame(() => {
+        document.getElementById("movie-collection")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+    }
+  }, [location.pathname, location.search]);
+
+  // Load the signed-in user's watchlist.
   useEffect(() => {
     let active = true;
 
@@ -118,7 +183,10 @@ function Explore() {
         }
       } catch (err) {
         console.error("Watchlist loading error:", err);
-        if (active) setWatchlistIds([]);
+
+        if (active) {
+          setWatchlistIds([]);
+        }
       }
     };
 
@@ -141,22 +209,26 @@ function Explore() {
     };
   }, []);
 
-  // Load genres once.
+  // Load movie genres.
   useEffect(() => {
     let active = true;
 
     getMovieGenres()
       .then((data) => {
-        if (active) setGenres(data.genres);
+        if (active) {
+          setGenres(data.genres);
+        }
       })
-      .catch((err) => console.error("Genre loading error:", err));
+      .catch((err) => {
+        console.error("Genre loading error:", err);
+      });
 
     return () => {
       active = false;
     };
   }, []);
 
-  // Fetch the exact selected page and replace the previous page's movies.
+  // Fetch movies according to the selected filters.
   useEffect(() => {
     let active = true;
     const currentRequestId = ++requestIdRef.current;
@@ -179,15 +251,19 @@ function Explore() {
             case "popular":
               data = await getPopularMovies(page);
               break;
+
             case "top-rated":
               data = await getTopRatedMovies(page);
               break;
+
             case "upcoming":
               data = await getUpcomingMovies(page);
               break;
+
             case "now-playing":
               data = await getNowPlayingMovies(page);
               break;
+
             default:
               data = await getTrendingMovies(page);
           }
@@ -221,20 +297,23 @@ function Explore() {
     };
   }, [selectedCategory, selectedGenre, searchQuery, page, retry]);
 
-  // Optimistic watchlist update.
+  // Add or remove a movie from the watchlist.
   const handleToggleWatchlist = async (movie: Movie) => {
     if (!userId) {
       setWatchlistMessage("Please sign in to manage your watchlist.");
       return;
     }
 
-    if (watchlistInFlightRef.current.has(movie.id)) return;
+    if (watchlistInFlightRef.current.has(movie.id)) {
+      return;
+    }
 
     watchlistInFlightRef.current.add(movie.id);
     setWatchlistMessage("");
 
     const wasSaved = watchlistIds.includes(movie.id);
 
+    // Optimistic update for an instant UI response.
     setWatchlistIds((current) =>
       wasSaved
         ? current.filter((id) => id !== movie.id)
@@ -256,11 +335,13 @@ function Explore() {
           },
           userId
         );
+
         setWatchlistMessage(`${movie.title} added to your watchlist.`);
       }
     } catch (err) {
       console.error("Watchlist update error:", err);
 
+      // Roll back the optimistic update if the request fails.
       setWatchlistIds((current) =>
         wasSaved
           ? current.includes(movie.id)
@@ -284,8 +365,7 @@ function Explore() {
     [genres, selectedGenre]
   );
 
-  const isDefaultCollection =
-    !searchQuery.trim() && selectedGenre === null;
+  const isDefaultCollection = !searchQuery.trim() && selectedGenre === null;
 
   const featuredMovies = useMemo(
     () => (isDefaultCollection ? movies.slice(0, 5) : []),
@@ -297,6 +377,95 @@ function Explore() {
   const featuredHeroImage = featuredMovie
     ? getResponsiveHeroImage(featuredMovie)
     : null;
+
+  // Load the YouTube trailer for the currently featured movie.
+  useEffect(() => {
+    if (!featuredMovie || loading || !isDefaultCollection) {
+      setTrailerUrl(null);
+      setTrailerLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+
+    async function loadTrailer() {
+      setTrailerUrl(null);
+      setTrailerLoading(true);
+
+      try {
+        const token = import.meta.env.VITE_TMDB_TOKEN;
+
+        if (!token) {
+          return;
+        }
+
+        const response = await fetch(
+          `https://api.themoviedb.org/3/movie/${featuredMovie.id}/videos?language=en-US`,
+          {
+            headers: {
+              accept: "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            signal: controller.signal,
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to load movie trailer.");
+        }
+
+        const data: {
+          results: {
+            key: string;
+            site: string;
+            type: string;
+            official?: boolean;
+            name: string;
+          }[];
+        } = await response.json();
+
+        const videos = data.results || [];
+
+        const selectedTrailer =
+          videos.find(
+            (video) =>
+              video.site === "YouTube" &&
+              video.type === "Trailer" &&
+              video.official
+          ) ||
+          videos.find(
+            (video) =>
+              video.site === "YouTube" && video.type === "Trailer"
+          ) ||
+          videos.find(
+            (video) =>
+              video.site === "YouTube" && video.type === "Teaser"
+          );
+
+        if (active && selectedTrailer?.key) {
+          setTrailerUrl(
+            `https://www.youtube.com/watch?v=${selectedTrailer.key}`
+          );
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name !== "AbortError") {
+          console.error("Trailer loading error:", err);
+        }
+      } finally {
+        if (active) {
+          setTrailerLoading(false);
+        }
+      }
+    }
+
+    void loadTrailer();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [featuredMovie?.id, loading, isDefaultCollection]);
 
   const visibleMovies = useMemo(
     () =>
@@ -340,15 +509,26 @@ function Explore() {
       setFeaturedIndex((current) => (current + 1) % featuredMovies.length);
     }, 4500);
 
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+    };
   }, [isDefaultCollection, featuredMovies.length, loading, heroPaused]);
 
   const handleCategoryChange = (category: Category) => {
-    setSelectedCategory(category);
     setSelectedGenre(null);
     setSearchQuery("");
     setPage(1);
     setFeaturedIndex(0);
+
+    const path = CATEGORY_PATHS[category];
+
+    if (path) {
+      navigate(path);
+      return;
+    }
+
+    setSelectedCategory(category);
+    navigate(`/explore?category=${category}`);
   };
 
   const handleGenreChange = (genreId: number | null) => {
@@ -356,28 +536,23 @@ function Explore() {
     setSearchQuery("");
     setPage(1);
     setFeaturedIndex(0);
+
+    navigate(
+      genreId !== null ? `/explore?genre=${genreId}` : "/explore"
+    );
   };
 
   const handleSearch = (value: string) => {
     setSearchQuery(value);
     setSelectedGenre(null);
     setPage(1);
+    setFeaturedIndex(0);
   };
 
   const heading = searchQuery
     ? "Search Results"
     : activeGenre?.name ||
       CATEGORIES.find((item) => item.value === selectedCategory)?.label;
-
-  const changeFeatured = (direction: number) => {
-    if (!featuredMovies.length) return;
-
-    setFeaturedIndex(
-      (current) =>
-        (current + direction + featuredMovies.length) %
-        featuredMovies.length
-    );
-  };
 
   const changePage = (nextPage: number) => {
     if (
@@ -393,17 +568,19 @@ function Explore() {
     setPage(nextPage);
 
     window.requestAnimationFrame(() => {
-      document
-        .getElementById("movie-collection")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("movie-collection")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
     });
   };
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#090909] text-white">
+      {/* Cinematic featured hero */}
       {featuredMovie && !loading && (
         <section
-          className="group/hero relative isolate min-h-[570px] overflow-hidden bg-[#090909] sm:min-h-[640px] lg:min-h-[710px]"
+          className="relative isolate h-[min(660px,calc(100svh-5rem))] min-h-[530px] overflow-hidden bg-[#090909] sm:min-h-[570px]"
           onMouseEnter={() => setHeroPaused(true)}
           onMouseLeave={() => setHeroPaused(false)}
         >
@@ -418,135 +595,237 @@ function Explore() {
             loading="eager"
             decoding="async"
             fetchPriority="high"
-            className="hero-background absolute inset-0 h-full w-full object-cover object-center"
+            className="absolute inset-0 h-full w-full object-cover object-center"
           />
 
-          <div className="absolute inset-0 bg-gradient-to-r from-[#090909] via-[#090909]/85 to-[#090909]/25" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#090909] via-[#090909]/15 to-black/35" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_75%_45%,transparent_0%,rgba(9,9,9,0.12)_55%,rgba(9,9,9,0.55)_100%)]" />
+          <div className="absolute inset-0 bg-black/25" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#090909]/95 via-[#090909]/70 to-[#090909]/25" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#090909] via-transparent to-[#090909]/25" />
 
-          <div className="pointer-events-none absolute -left-32 top-1/4 h-72 w-72 rounded-full bg-[#E50914]/10 blur-[120px]" />
+          <div className="relative mx-auto flex h-full w-full max-w-[1600px] flex-col px-5 pb-20 pt-3 sm:px-8 sm:pt-4 lg:px-12 xl:px-16">
+            {/* Brand lockup */}
+            <div className="flex items-center gap-3">
+              <img
+                src="/cinescope-logo.webp"
+                alt="CineScope"
+                width="54"
+                height="54"
+                className="h-10 w-10 rounded-full object-cover ring-1 ring-white/15 sm:h-11 sm:w-11"
+              />
 
-          <div className="relative mx-auto flex min-h-[570px] max-w-[1600px] items-center px-5 pb-24 pt-28 sm:min-h-[640px] sm:px-8 sm:pb-28 lg:min-h-[710px] lg:px-12">
-            <div key={featuredMovie.id} className="hero-content w-full max-w-3xl">
-              <div className="mb-7 flex items-center gap-3">
-                <span className="flex size-9 items-center justify-center rounded-full border border-[#E50914]/40 bg-[#E50914]/10 text-[#E50914]">
-                  <Sparkles size={16} />
-                </span>
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#E50914]">
-                    CINESCOPE ORIGINAL DISCOVERY
-                  </p>
-                  <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.16em] text-white/55">
-                    Featured film · {selectedCategory.replace("-", " ")}
-                  </p>
+              <div className="border-l border-white/25 pl-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.23em] text-white sm:text-[11px]">
+                  CineScope Original Discovery
+                </p>
+                <p className="mt-1 text-[9px] uppercase tracking-[0.17em] text-white/50">
+                  Find your next favourite film
+                </p>
+              </div>
+            </div>
+
+            <div
+              key={featuredMovie.id}
+              className="my-auto grid w-full grid-cols-1 items-center gap-8 py-8 md:grid-cols-[minmax(0,1fr)_minmax(230px,310px)] lg:grid-cols-[minmax(0,1fr)_minmax(260px,360px)] lg:gap-14"
+            >
+              {/* Film information */}
+              <div className="max-w-3xl">
+                <div className="mb-5 flex flex-wrap items-center gap-3">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/75">
+                    Featured film
+                  </span>
+
+                  <span className="text-white/30">/</span>
+
+                  <span className="text-[10px] uppercase tracking-[0.16em] text-white/55">
+                    {selectedCategory.replace("-", " ")}
+                  </span>
+                </div>
+
+                <h1 className="max-w-3xl text-[clamp(2.5rem,5.5vw,5.2rem)] font-extrabold leading-[0.99] tracking-[-0.045em] text-white [text-wrap:balance]">
+                  {featuredMovie.title}
+                </h1>
+
+                <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs font-medium text-white/80">
+                  {featuredMovie.release_date && (
+                    <span>
+                      {new Date(featuredMovie.release_date).getFullYear()}
+                    </span>
+                  )}
+
+                  <span className="flex items-center gap-1.5">
+                    <Star size={14} fill="#E50914" color="#E50914" />
+                    {featuredMovie.vote_average.toFixed(1)}
+                    <span className="text-white/45">/ 10</span>
+                  </span>
+
+                  <span className="border border-white/25 px-2 py-1 text-[9px] uppercase tracking-[0.15em] text-white/75">
+                    Movie
+                  </span>
+                </div>
+
+                <p className="mt-5 line-clamp-3 max-w-xl text-sm leading-7 text-white/75 sm:text-[15px]">
+                  {featuredMovie.overview ||
+                    "Discover more about this film on CineScope."}
+                </p>
+
+                <div className="mt-7 flex flex-wrap items-center gap-3">
+                  <Link
+                    to={`/movie/${featuredMovie.id}`}
+                    className="group inline-flex h-11 items-center gap-3 rounded-md bg-[#E50914] px-5 text-xs font-bold text-white transition-colors hover:bg-[#c40812] sm:text-sm"
+                  >
+                    <Play size={15} fill="currentColor" />
+                    Explore Film
+
+                    <ArrowUpRight
+                      size={15}
+                      className="transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                    />
+                  </Link>
+
+                  <a
+                    href="#movie-collection"
+                    onClick={(event) => {
+                      event.preventDefault();
+
+                      document
+                        .getElementById("movie-collection")
+                        ?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "start",
+                        });
+                    }}
+                    className="inline-flex h-11 items-center gap-2 rounded-md border border-white/25 bg-black/20 px-5 text-xs font-semibold text-white transition-colors hover:border-white/60 hover:bg-white/10 sm:text-sm"
+                  >
+                    Browse Collection
+                    <ChevronRight size={16} />
+                  </a>
                 </div>
               </div>
 
-              <h1 className="max-w-3xl text-4xl font-black leading-[1.04] tracking-[-0.04em] sm:text-6xl lg:text-[76px]">
-                {featuredMovie.title}
-              </h1>
+              {/* Cinematic trailer preview */}
+              <div className="hidden w-full justify-self-end md:block">
+                {trailerUrl ? (
+                  <a
+                    href={trailerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Watch ${featuredMovie.title} trailer on YouTube`}
+                    className="group relative block overflow-hidden rounded-sm border border-white/20 bg-[#111] shadow-2xl shadow-black/50"
+                  >
+                    <div className="relative aspect-video overflow-hidden">
+                      <img
+                        src={featuredHeroImage?.src || ""}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full scale-100 object-cover object-center opacity-75 transition duration-700 group-hover:scale-105 group-hover:opacity-90"
+                      />
 
-              <div className="mt-7 flex flex-wrap items-center gap-3">
-                {featuredMovie.release_date && (
-                  <span className="rounded-md border border-white/15 bg-black/25 px-3 py-1.5 text-xs font-semibold text-white/90 backdrop-blur-md">
-                    {new Date(featuredMovie.release_date).getFullYear()}
-                  </span>
+                      <div className="absolute inset-0 bg-black/35 transition-colors group-hover:bg-black/20" />
+
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <span className="flex size-[58px] items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-lg backdrop-blur-sm transition duration-300 group-hover:scale-110 group-hover:border-white group-hover:bg-[#E50914]">
+                          <Play
+                            size={21}
+                            fill="currentColor"
+                            className="ml-1"
+                          />
+                        </span>
+                      </div>
+
+                      <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between">
+                        <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white">
+                          Official trailer
+                        </span>
+
+                        <Volume2 size={14} className="text-white/75" />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-white/10 bg-[#111]/95 px-4 py-3">
+                      <div>
+                        <p className="text-[9px] uppercase tracking-[0.18em] text-white/45">
+                          Now showing
+                        </p>
+
+                        <p className="mt-1 line-clamp-1 text-xs font-semibold text-white">
+                          {featuredMovie.title}
+                        </p>
+                      </div>
+
+                      <span className="ml-3 shrink-0 text-[9px] font-bold uppercase tracking-[0.14em] text-[#E50914]">
+                        Watch
+                        <ArrowUpRight size={12} className="ml-1 inline" />
+                      </span>
+                    </div>
+                  </a>
+                ) : (
+                  <div className="relative flex aspect-video w-full flex-col justify-between overflow-hidden border border-white/15 bg-white/[0.035] p-5">
+                    <div className="absolute -right-12 -top-16 size-52 rounded-full border border-white/[0.07]" />
+                    <div className="absolute -right-4 -top-8 size-36 rounded-full border border-white/[0.07]" />
+
+                    <div className="relative flex items-center justify-between">
+                      <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/55">
+                        CineScope selection
+                      </span>
+
+                      <Film size={17} className="text-white/40" />
+                    </div>
+
+                    <div className="relative">
+                      <p className="text-[clamp(1.4rem,2.2vw,2rem)] font-semibold leading-tight tracking-tight text-white/90">
+                        A story worth
+                        <br />
+                        discovering.
+                      </p>
+
+                      <p className="mt-3 text-[9px] uppercase tracking-[0.16em] text-white/40">
+                        {trailerLoading
+                          ? "Finding the trailer..."
+                          : "Selected for your next movie night"}
+                      </p>
+                    </div>
+
+                    <div className="relative flex items-center gap-2">
+                      <span className="h-px w-8 bg-[#E50914]" />
+
+                      <span className="text-[9px] uppercase tracking-[0.17em] text-white/55">
+                        {String(featuredIndex + 1).padStart(2, "0")} —{" "}
+                        {String(featuredMovies.length).padStart(2, "0")}
+                      </span>
+                    </div>
+                  </div>
                 )}
-
-                <span className="flex items-center gap-1.5 rounded-md border border-white/15 bg-black/25 px-3 py-1.5 text-xs font-semibold text-white/90 backdrop-blur-md">
-                  <Star size={14} fill="#E50914" color="#E50914" />
-                  {featuredMovie.vote_average.toFixed(1)} / 10
-                </span>
-
-                <span className="rounded-md border border-white/15 bg-black/25 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-white/80 backdrop-blur-md">
-                  Movie
-                </span>
-              </div>
-
-              <p className="mt-6 line-clamp-3 max-w-xl text-sm leading-7 text-white/70 sm:text-base sm:leading-8">
-                {featuredMovie.overview ||
-                  "Discover more about this film on CineScope."}
-              </p>
-
-              <div className="mt-9 flex flex-wrap items-center gap-3">
-                <Link
-                  to={`/movie/${featuredMovie.id}`}
-                  className="group/btn inline-flex h-12 items-center gap-3 rounded-lg bg-[#E50914] px-6 text-sm font-bold text-white shadow-lg shadow-[#E50914]/20 transition duration-300 hover:-translate-y-1 hover:bg-[#c40812] hover:shadow-xl hover:shadow-[#E50914]/25"
-                >
-                  <Play size={17} fill="currentColor" />
-                  Explore Film
-                  <ArrowUpRight
-                    size={16}
-                    className="transition-transform duration-300 group-hover/btn:translate-x-1 group-hover/btn:-translate-y-1"
-                  />
-                </Link>
-
-                <a
-                  href="#movie-collection"
-                  className="group/browse inline-flex h-12 items-center gap-3 rounded-lg border border-white/20 bg-white/[0.06] px-6 text-sm font-semibold text-white backdrop-blur-md transition duration-300 hover:-translate-y-1 hover:border-white/50 hover:bg-white/10"
-                >
-                  Browse Collection
-                  <ChevronRight
-                    size={17}
-                    className="transition-transform duration-300 group-hover/browse:translate-x-1"
-                  />
-                </a>
-              </div>
-
-              <div className="mt-12 flex items-center gap-3">
-                <span className="h-px w-9 bg-[#E50914]" />
-                <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white/45">
-                  Stories worth discovering
-                </span>
               </div>
             </div>
 
-            <div className="absolute bottom-12 right-5 flex items-center gap-3 sm:right-8 lg:right-12">
-              <div className="mr-2 text-right">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-white/45">
-                  Now showing
-                </p>
-                <p className="mt-1 text-sm font-bold tabular-nums text-white">
-                  {String(featuredIndex + 1).padStart(2, "0")}
-                  <span className="mx-1 text-white/40">/</span>
-                  {String(featuredMovies.length).padStart(2, "0")}
-                </p>
-              </div>
+            {/* Interactive five-movie progress indicators */}
+            <div
+              className="absolute bottom-0 left-0 right-0 flex gap-1 px-5 sm:px-8 lg:px-12 xl:px-16"
+              role="group"
+              aria-label="Featured movie navigation"
+            >
+              {featuredMovies.map((movie, index) => {
+                const isActive = featuredIndex === index;
 
-              <button
-                type="button"
-                onClick={() => changeFeatured(-1)}
-                aria-label="Previous featured movie"
-                className="flex size-11 items-center justify-center rounded-full border border-white/20 bg-black/30 text-white backdrop-blur-md transition duration-300 hover:border-[#E50914] hover:bg-[#E50914]"
-              >
-                <ChevronLeft size={20} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => changeFeatured(1)}
-                aria-label="Next featured movie"
-                className="flex size-11 items-center justify-center rounded-full border border-white/20 bg-black/30 text-white backdrop-blur-md transition duration-300 hover:border-[#E50914] hover:bg-[#E50914]"
-              >
-                <ChevronRight size={20} />
-              </button>
+                return (
+                  <button
+                    key={movie.id}
+                    type="button"
+                    onMouseEnter={() => setFeaturedIndex(index)}
+                    onFocus={() => setFeaturedIndex(index)}
+                    onClick={() => setFeaturedIndex(index)}
+                    aria-label={`Show ${movie.title}`}
+                    aria-current={isActive ? "true" : undefined}
+                    className={`h-[4px] flex-1 cursor-pointer transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914] focus-visible:ring-offset-2 focus-visible:ring-offset-[#090909] ${
+                      isActive
+                        ? "bg-[#E50914]"
+                        : "bg-white/25 hover:bg-[#E50914]/70"
+                    }`}
+                  />
+                );
+              })}
             </div>
-          </div>
-
-          <div className="absolute bottom-0 left-0 right-0 z-10 flex gap-1.5 px-5 sm:px-8 lg:px-12">
-            {featuredMovies.map((movie, index) => (
-              <button
-                key={movie.id}
-                type="button"
-                onClick={() => setFeaturedIndex(index)}
-                aria-label={`Show featured movie ${index + 1}`}
-                aria-current={featuredIndex === index ? "true" : undefined}
-                className={`hero-indicator h-[3px] flex-1 rounded-full transition-all duration-500 ${
-                  featuredIndex === index ? "active" : ""
-                }`}
-              />
-            ))}
           </div>
         </section>
       )}
@@ -554,7 +833,7 @@ function Explore() {
       {isDefaultCollection && loading && (
         <div
           aria-hidden="true"
-          className="min-h-[570px] bg-[#090909] sm:min-h-[640px] lg:min-h-[710px]"
+          className="h-[min(660px,calc(100svh-5rem))] min-h-[530px] bg-[#090909]"
         />
       )}
 
@@ -626,6 +905,7 @@ function Explore() {
             </div>
           </div>
 
+          {/* Movie categories */}
           <div className="mb-7 flex gap-2 overflow-x-auto border-b border-[#292929] pb-3">
             {CATEGORIES.map((category) => (
               <button
@@ -650,6 +930,7 @@ function Explore() {
             ))}
           </div>
 
+          {/* Genre filters */}
           <div className="mb-9">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-[#A3A3A3]">
@@ -671,6 +952,7 @@ function Explore() {
               <button
                 type="button"
                 onClick={() => handleGenreChange(null)}
+                aria-pressed={selectedGenre === null}
                 className={`shrink-0 rounded-md px-4 py-2.5 text-xs font-semibold transition ${
                   selectedGenre === null
                     ? "bg-[#E50914] text-white"
@@ -698,13 +980,14 @@ function Explore() {
             </div>
           </div>
 
+          {/* Collection heading */}
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h3 className="text-xl font-bold sm:text-2xl">
                 {searchQuery
                   ? "Search Results"
                   : selectedGenre !== null
-                    ? activeGenre?.name
+                    ? activeGenre?.name || "Filtered Movies"
                     : heading}
               </h3>
 
@@ -722,6 +1005,7 @@ function Explore() {
             )}
           </div>
 
+          {/* Watchlist feedback */}
           {watchlistMessage && (
             <div
               role="status"
@@ -731,10 +1015,13 @@ function Explore() {
             </div>
           )}
 
+          {/* Error state */}
           {error && (
             <div className="rounded-xl border border-[#292929] bg-[#171717] p-8 text-center">
               <Film size={36} className="mx-auto mb-4 text-[#E50914]" />
+
               <h3 className="font-bold">Unable to load movies</h3>
+
               <p className="mt-2 text-sm text-[#A3A3A3]">{error}</p>
 
               <button
@@ -747,6 +1034,7 @@ function Explore() {
             </div>
           )}
 
+          {/* Loading skeletons */}
           {loading && (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {Array.from({ length: 12 }).map((_, index) => (
@@ -755,16 +1043,20 @@ function Explore() {
             </div>
           )}
 
+          {/* Empty state */}
           {!loading && !error && visibleMovies.length === 0 && (
             <div className="rounded-xl border border-[#292929] bg-[#171717] px-5 py-16 text-center">
               <Film size={40} className="mx-auto mb-4 text-[#737373]" />
+
               <h3 className="text-lg font-bold">No Movies Found</h3>
+
               <p className="mt-2 text-sm text-[#A3A3A3]">
                 Try another search or genre.
               </p>
             </div>
           )}
 
+          {/* Movie grid and pagination */}
           {!loading && !error && visibleMovies.length > 0 && (
             <>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">

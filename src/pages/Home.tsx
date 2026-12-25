@@ -9,6 +9,9 @@ import {
   Flame,
   Sparkles,
   Skull,
+  Film,
+  ArrowDown,
+  Clapperboard,
 } from "lucide-react";
 
 import MovieCard, { type Movie } from "../components/movie/MovieCard";
@@ -60,6 +63,7 @@ const demoMovies: Movie[] = [
 
 const trendingMovies = demoMovies;
 const popularMovies = [...demoMovies].reverse();
+
 const topRatedMovies = [...demoMovies].sort(
   (a, b) => (b.rating ?? 0) - (a.rating ?? 0)
 );
@@ -86,9 +90,8 @@ function MovieSection({
   };
 
   return (
-    <section className="px-5 py-10 sm:px-8 lg:px-10">
-      <div className="mx-auto max-w-[1600px]">
-
+    <section className="w-full px-5 py-10 sm:px-8 lg:px-12 xl:px-16">
+      <div className="mx-auto w-full max-w-[1800px]">
         <div className="mb-7 flex items-end justify-between gap-4">
           <div>
             <div className="mb-2 flex items-center gap-2 text-[#E50914]">
@@ -133,94 +136,257 @@ function MovieSection({
 
 function Home() {
   return (
-    <main className="min-h-screen bg-[#090909]">
+    <main className="min-h-screen w-full overflow-x-hidden bg-[#090909]">
 
-      {/* Hero Section */}
+      {/* Premium Cinematic Hero */}
       <section
         id="home"
-        className="relative flex min-h-[560px] items-center overflow-hidden bg-[#090909] sm:min-h-[620px]"
+        className="
+          relative isolate w-full overflow-hidden bg-[#090909]
+          h-[clamp(560px,calc(100svh-5rem),740px)]
+          max-sm:h-[calc(100svh-5rem)]
+          max-sm:min-h-[570px]
+        "
       >
+        {/* Background */}
         <img
           src="https://image.tmdb.org/t/p/original/8b8R8l88Qje9dn9OE8PY05Nxl1X.jpg"
           alt=""
           aria-hidden="true"
           fetchPriority="high"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-40"
+          className="
+            absolute inset-0 h-full w-full object-cover
+            object-[58%_center]
+            max-sm:object-[62%_center]
+          "
         />
 
-        <div className="absolute inset-0 bg-gradient-to-r from-[#090909] via-[#090909]/85 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#090909] via-transparent to-[#090909]/30" />
+        {/* Cinematic Lighting */}
+        <div className="absolute inset-0 bg-black/20" />
 
-        <div className="relative z-10 mx-auto w-full max-w-[1600px] px-5 py-20 sm:px-8 lg:px-10">
-          <div className="max-w-2xl">
+        <div className="
+          absolute inset-0
+          bg-gradient-to-r
+          from-[#090909] via-[#090909]/75 to-[#090909]/10
+        " />
 
-            <div className="mb-6 flex items-center gap-2">
-              <span className="rounded-md bg-[#E50914] px-3 py-1 text-xs font-bold uppercase tracking-wider text-white">
-                Featured
-              </span>
-              <span className="text-sm font-medium text-[#A3A3A3]">
-                CineScope Original Collection
-              </span>
-            </div>
+        <div className="
+          absolute inset-0
+          bg-gradient-to-t
+          from-[#090909]/95 via-transparent to-[#090909]/35
+        " />
 
-            <h1 className="font-display text-5xl font-extrabold leading-[1.1] tracking-tight text-white sm:text-6xl lg:text-7xl">
-              Discover.
-              <br />
-              Experience.
-              <br />
-              <span className="text-[#E50914]">Cinematic.</span>
-            </h1>
+        <div className="
+          absolute inset-0
+          bg-gradient-to-b
+          from-transparent via-transparent to-[#090909]/25
+        " />
 
-            <p className="mt-7 max-w-xl text-sm leading-7 text-[#D4D4D4] sm:text-base">
-              Explore unforgettable stories, discover trending movies,
-              and find your next favorite film. Your cinematic journey
-              starts here.
-            </p>
+        {/* Hero Layout */}
+        <div className="
+          relative z-10 mx-auto flex h-full w-full max-w-[2000px]
+          flex-col justify-between
+          px-6 pb-7 pt-5
+          sm:px-10 sm:pb-9 sm:pt-6
+          lg:px-16 lg:pb-10 lg:pt-7
+          xl:px-24 2xl:px-32
+        ">
 
-            <div className="mt-8 flex flex-wrap items-center gap-4">
-              <a
-                href="#trending"
-                className="flex items-center gap-2 rounded-xl bg-[#E50914] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-red-700"
-              >
-                <Play size={18} fill="currentColor" />
-                Explore Movies
-              </a>
-
-              <a
-                href="#explore"
-                className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white transition hover:border-white/50 hover:bg-white/10"
-              >
-                <Info size={18} />
-                Discover More
-              </a>
-            </div>
-
-            <div className="mt-10 flex flex-wrap items-center gap-6 border-t border-white/10 pt-6">
-              <div>
-                <p className="text-xl font-extrabold text-white">10K+</p>
-                <p className="mt-1 text-xs text-[#A3A3A3]">Movies to explore</p>
+          {/* CineScope Original Discovery Branding */}
+          <div className="flex items-center">
+            <div className="
+              flex items-center gap-3
+              rounded-xl border border-white/10
+              bg-black/25 px-3 py-2
+              backdrop-blur-md
+            ">
+              <div className="
+                flex h-10 w-10 items-center justify-center
+                rounded-lg bg-[#E50914]
+                shadow-lg shadow-red-950/30
+              ">
+                <Clapperboard size={21} className="text-white" />
               </div>
 
-              <div className="h-9 w-px bg-white/15" />
-
               <div>
-                <p className="text-xl font-extrabold text-white">24/7</p>
-                <p className="mt-1 text-xs text-[#A3A3A3]">Entertainment</p>
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-white sm:text-xs">
+                  CINESCOPE
+                </p>
+
+                <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-[#E50914] sm:text-[10px]">
+                  Original Discovery
+                </p>
               </div>
+            </div>
 
-              <div className="h-9 w-px bg-white/15" />
+            <div className="ml-4 hidden h-px max-w-32 flex-1 bg-white/15 sm:block" />
 
-              <div>
-                <p className="text-xl font-extrabold text-white">∞</p>
-                <p className="mt-1 text-xs text-[#A3A3A3]">Stories to discover</p>
+            <span className="ml-4 hidden text-[10px] font-semibold uppercase tracking-[0.2em] text-white/40 lg:block">
+              Your World of Cinema
+            </span>
+          </div>
+
+          {/* Main Content */}
+          <div className="flex w-full flex-1 items-center py-5">
+            <div className="w-full max-w-[1800px]">
+
+              <div className="max-w-3xl">
+
+                {/* Eyebrow */}
+                <div className="mb-5 flex items-center gap-3 sm:mb-6">
+                  <span className="
+                    rounded-md bg-[#E50914]
+                    px-3 py-1.5 text-[10px]
+                    font-bold uppercase tracking-[0.16em] text-white
+                  ">
+                    Featured Experience
+                  </span>
+
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-white/65 sm:text-sm">
+                    <Sparkles size={14} className="text-[#E50914]" />
+                    Discover Something Extraordinary
+                  </span>
+                </div>
+
+                {/* Heading */}
+                <h1 className="
+                  font-display font-extrabold
+                  text-[clamp(3.2rem,6.5vw,6.5rem)]
+                  leading-[0.98] tracking-[-0.055em] text-white
+                ">
+                  Discover.
+                  <br />
+                  Experience.
+                  <br />
+                  <span className="text-[#E50914]">
+                    Cinematic.
+                  </span>
+                </h1>
+
+                {/* Description */}
+                <p className="
+                  mt-5 max-w-[520px]
+                  text-sm leading-7 text-white/70
+                  sm:mt-6 sm:text-base sm:leading-8
+                  lg:text-[17px]
+                ">
+                  Explore unforgettable stories, discover trending
+                  movies, and find your next favorite film.
+                  Your cinematic journey starts here.
+                </p>
+
+                {/* Buttons */}
+                <div className="mt-7 flex flex-wrap items-center gap-3 sm:mt-8 sm:gap-4">
+
+                  <a
+                    href="#trending"
+                    className="
+                      group flex items-center gap-2.5
+                      rounded-lg bg-[#E50914]
+                      px-6 py-3.5 text-sm font-bold text-white
+                      shadow-xl shadow-red-950/30
+                      transition-all duration-300
+                      hover:-translate-y-1 hover:bg-red-700
+                    "
+                  >
+                    <Play size={17} fill="currentColor" />
+                    Explore Movies
+
+                    <ChevronRight
+                      size={16}
+                      className="transition-transform group-hover:translate-x-1"
+                    />
+                  </a>
+
+                  <a
+                    href="#explore"
+                    className="
+                      flex items-center gap-2.5
+                      rounded-lg border border-white/20
+                      bg-white/[0.06] px-6 py-3.5
+                      text-sm font-semibold text-white
+                      backdrop-blur-sm
+                      transition-all duration-300
+                      hover:border-white/50 hover:bg-white/10
+                    "
+                  >
+                    <Info size={17} />
+                    Discover More
+                  </a>
+
+                </div>
+
+                {/* Stats */}
+                <div className="
+                  mt-8 flex flex-wrap items-center gap-6
+                  border-t border-white/15 pt-5
+                  sm:mt-10 sm:gap-9 sm:pt-6
+                ">
+
+                  <div>
+                    <p className="text-xl font-extrabold text-white sm:text-2xl">
+                      10K+
+                    </p>
+                    <p className="mt-1 text-[10px] text-white/50 sm:text-xs">
+                      Movies to explore
+                    </p>
+                  </div>
+
+                  <div className="h-9 w-px bg-white/20" />
+
+                  <div>
+                    <p className="text-xl font-extrabold text-white sm:text-2xl">
+                      24/7
+                    </p>
+                    <p className="mt-1 text-[10px] text-white/50 sm:text-xs">
+                      Entertainment
+                    </p>
+                  </div>
+
+                  <div className="h-9 w-px bg-white/20" />
+
+                  <div>
+                    <p className="text-xl font-extrabold text-white sm:text-2xl">
+                      ∞
+                    </p>
+                    <p className="mt-1 text-[10px] text-white/50 sm:text-xs">
+                      Stories to discover
+                    </p>
+                  </div>
+
+                </div>
               </div>
             </div>
           </div>
+
+          {/* Bottom Scroll Indicator */}
+          <a
+            href="#trending"
+            aria-label="Scroll to trending movies"
+            className="
+              absolute bottom-8 right-7
+              hidden items-center gap-3
+              text-[10px] font-semibold uppercase
+              tracking-[0.2em] text-white/45
+              transition hover:text-white
+              lg:flex xl:right-12
+            "
+          >
+            Explore the collection
+            <span className="
+              flex h-9 w-9 items-center justify-center
+              rounded-full border border-white/20
+              transition hover:border-[#E50914]
+            ">
+              <ArrowDown size={15} />
+            </span>
+          </a>
+
         </div>
       </section>
 
       {/* Trending */}
-      <div id="trending">
+      <div id="trending" className="scroll-mt-20">
         <MovieSection
           title="Trending Now"
           subtitle="The movies everyone's talking about."
@@ -230,7 +396,7 @@ function Home() {
       </div>
 
       {/* Popular */}
-      <div id="explore" className="border-t border-white/5">
+      <div id="explore" className="scroll-mt-20 border-t border-white/5">
         <MovieSection
           title="Popular Movies"
           subtitle="Discover popular picks worth watching."

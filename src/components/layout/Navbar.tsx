@@ -3,22 +3,16 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import type { User } from "@supabase/supabase-js";
-import {
-  Menu,
-  X,
-  Search,
-  UserRound,
-  LogOut,
-} from "lucide-react";
+import { Menu, X, Search, UserRound, LogOut } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 
 const navLinks = [
   { label: "Home", href: "/", end: true },
-  { label: "Explore", href: "/explore" },
-  { label: "Trending", href: "/trending" },
-  { label: "Popular", href: "/popular" },
-  { label: "Top Rated", href: "/top-rated" },
-  { label: "Watchlist", href: "/watchlist" },
+  { label: "Explore", href: "/explore", end: true },
+  { label: "Trending", href: "/trending", end: true },
+  { label: "Popular", href: "/popular", end: true },
+  { label: "Top Rated", href: "/top-rated", end: true },
+  { label: "Watchlist", href: "/watchlist", end: true },
 ];
 
 function Navbar() {
@@ -107,8 +101,8 @@ function Navbar() {
     setLogoutError("");
   };
 
-  const handleSearch = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
 
     const query = searchQuery.trim();
 
@@ -135,13 +129,8 @@ function Navbar() {
         : "text-[#A3A3A3] hover:bg-[#E50914]/10 hover:text-[#E50914]"
     }`;
 
-  // Reusable account avatar.
-  const ProfileAvatar = ({ mobile = false }: { mobile?: boolean }) => (
-    <span
-      className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E50914]/40 bg-[#171717] font-bold text-white transition hover:border-[#E50914] ${
-        mobile ? "size-10" : "size-10"
-      }`}
-    >
+  const ProfileAvatar = () => (
+    <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E50914]/40 bg-[#171717] font-bold text-white transition hover:border-[#E50914]">
       {firstName ? (
         <span className="text-base font-black uppercase">
           {firstName.charAt(0)}
@@ -155,8 +144,7 @@ function Navbar() {
   return (
     <header className="fixed left-0 right-0 top-0 z-50 border-b border-white/10 bg-[#090909]/95 backdrop-blur-xl">
       <nav className="mx-auto flex h-20 max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-10">
-
-        {/* Brand */}
+        {/* Brand: image and name both navigate to Home */}
         <Link
           to="/"
           aria-label="CineScope Home"
@@ -167,6 +155,8 @@ function Navbar() {
             <img
               src="/cinescope-logo.webp"
               alt="CineScope Logo"
+              width="48"
+              height="48"
               className="h-full w-full scale-150 object-cover"
             />
           </span>
@@ -192,7 +182,6 @@ function Navbar() {
 
         {/* Desktop Actions */}
         <div className="hidden shrink-0 items-center gap-3 xl:flex">
-
           <form
             onSubmit={handleSearch}
             className={`flex h-10 items-center overflow-hidden rounded-full border transition-all duration-300 ${
@@ -204,7 +193,7 @@ function Navbar() {
             <button
               type="button"
               aria-label={searchOpen ? "Close search" : "Open search"}
-              onClick={() => setSearchOpen((prev) => !prev)}
+              onClick={() => setSearchOpen((previous) => !previous)}
               className="shrink-0 text-[#A3A3A3] transition hover:text-[#E50914]"
             >
               {searchOpen ? <X size={20} /> : <Search size={20} />}
@@ -214,7 +203,7 @@ function Navbar() {
               <input
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Search movies..."
                 aria-label="Search movies"
                 autoFocus
@@ -255,7 +244,6 @@ function Navbar() {
 
         {/* Mobile and Tablet Actions */}
         <div className="flex shrink-0 items-center gap-2 xl:hidden">
-
           {user ? (
             <Link
               to="/dashboard"
@@ -264,11 +252,12 @@ function Navbar() {
               onClick={closeMenu}
               className="rounded-full transition hover:scale-105"
             >
-              <ProfileAvatar mobile />
+              <ProfileAvatar />
             </Link>
           ) : (
             <Link
               to="/auth?mode=signup"
+              onClick={closeMenu}
               className="rounded-lg bg-[#E50914] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700"
             >
               Sign In
@@ -279,7 +268,7 @@ function Navbar() {
             type="button"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((prev) => !prev)}
+            onClick={() => setMenuOpen((previous) => !previous)}
             className="rounded-lg p-2 text-white transition hover:bg-white/10"
           >
             {menuOpen ? <X size={25} /> : <Menu size={25} />}
@@ -291,7 +280,6 @@ function Navbar() {
       {menuOpen && (
         <div className="border-t border-white/10 bg-[#090909] px-4 py-5 shadow-2xl xl:hidden">
           <div className="mx-auto flex max-w-xl flex-col gap-2">
-
             <form
               onSubmit={handleSearch}
               className="mb-3 flex items-center gap-3 rounded-xl border border-[#333333] bg-[#171717] px-4 py-3"
@@ -301,7 +289,7 @@ function Navbar() {
               <input
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Search movies..."
                 aria-label="Search movies"
                 className="w-full min-w-0 bg-transparent text-sm text-white outline-none placeholder:text-[#737373]"
@@ -336,7 +324,7 @@ function Navbar() {
                   onClick={closeMenu}
                   className="flex items-center gap-3 rounded-xl px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-[#E50914]/10"
                 >
-                  <ProfileAvatar mobile />
+                  <ProfileAvatar />
                   <span>{firstName || "My Profile"}</span>
                 </Link>
 
@@ -363,7 +351,6 @@ function Navbar() {
           aria-labelledby="logout-title"
         >
           <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#171717] p-6 shadow-2xl sm:p-8">
-
             <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-[#E50914]/10">
               <LogOut size={30} className="text-[#E50914]" />
             </div>

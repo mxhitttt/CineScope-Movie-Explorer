@@ -8,24 +8,23 @@ const email = "mxhitttt.09@gmail.com";
 
 const exploreLinks = [
   { label: "Home", path: "/" },
-  { label: "Explore Movies", path: "/explore" },
-  { label: "Trending Movies", path: "/trending" },
-  { label: "Popular Movies", path: "/popular" },
-  { label: "Top Rated Movies", path: "/top-rated" },
+  { label: "Explore Movies", path: "/explore#movie-collection" },
+  { label: "Trending Movies", path: "/trending#movie-collection" },
+  { label: "Popular Movies", path: "/popular#movie-collection" },
+  { label: "Top Rated Movies", path: "/top-rated#movie-collection" },
   { label: "Watchlist", path: "/watchlist" },
 ];
 
 const genreLinks = [
-  { label: "Action", path: "/genre/28" },
-  { label: "Adventure", path: "/genre/12" },
-  { label: "Comedy", path: "/genre/35" },
-  { label: "Horror", path: "/genre/27" },
-  { label: "Romance", path: "/genre/10749" },
-  { label: "Animation", path: "/genre/16" },
-  { label: "Sci-Fi", path: "/genre/878" },
-  { label: "Thriller", path: "/genre/53" },
+  { label: "Action", path: "/explore?genre=28" },
+  { label: "Adventure", path: "/explore?genre=12" },
+  { label: "Comedy", path: "/explore?genre=35" },
+  { label: "Horror", path: "/explore?genre=27" },
+  { label: "Romance", path: "/explore?genre=10749" },
+  { label: "Animation", path: "/explore?genre=16" },
+  { label: "Sci-Fi", path: "/explore?genre=878" },
+  { label: "Thriller", path: "/explore?genre=53" },
 ];
-
 function Footer() {
   const [copied, setCopied] = useState(false);
   const currentYear = new Date().getFullYear();
@@ -43,9 +42,7 @@ function Footer() {
   return (
     <footer className="w-full border-t border-white/10 bg-background">
       <div className="mx-auto max-w-[1600px] px-5 pb-7 pt-14 sm:px-8 sm:pt-16 lg:px-10">
-        {/* Brand and Contact */}
         <div className="grid grid-cols-1 gap-10 border-b border-white/10 pb-12 lg:grid-cols-2 lg:gap-16 lg:pb-16">
-          {/* Brand */}
           <div>
             <Link
               to="/"
@@ -96,7 +93,6 @@ function Footer() {
             </a>
           </div>
 
-          {/* Email Card */}
           <div className="flex flex-col justify-center rounded-2xl border border-white/10 bg-[#141414] p-6 sm:p-8">
             <div className="flex items-center gap-3">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E50914]/10 text-[#E50914]">
@@ -153,9 +149,7 @@ function Footer() {
           </div>
         </div>
 
-        {/* Footer Navigation */}
         <div className="grid grid-cols-2 gap-9 border-b border-white/10 py-12 sm:grid-cols-3 lg:grid-cols-4 lg:gap-12">
-          {/* Discover */}
           <div>
             <h3 className="mb-6 text-xs font-bold uppercase tracking-[0.18em] text-white">
               Discover
@@ -174,7 +168,6 @@ function Footer() {
             </ul>
           </div>
 
-          {/* Categories */}
           <div>
             <h3 className="mb-6 text-xs font-bold uppercase tracking-[0.18em] text-white">
               Categories
@@ -193,7 +186,6 @@ function Footer() {
             </ul>
           </div>
 
-          {/* Features */}
           <div>
             <h3 className="mb-6 text-xs font-bold uppercase tracking-[0.18em] text-white">
               About CineScope
@@ -222,7 +214,6 @@ function Footer() {
             </ul>
           </div>
 
-          {/* Developer */}
           <div className="col-span-2 sm:col-span-1">
             <h3 className="mb-6 text-xs font-bold uppercase tracking-[0.18em] text-white">
               Meet the Developer
@@ -279,16 +270,14 @@ function Footer() {
           </div>
         </div>
 
-        {/* Bottom Bar */}
         <div className="flex flex-col gap-5 pt-7 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-center text-xs leading-6 text-[#737373] sm:text-left">
             © {currentYear} CineScope. All rights reserved.
           </p>
 
-          <p className="flex items-center justify-center gap-2 text-xs text-[#737373]">
-            Designed & developed with
+          <p className="flex items-center justify-center gap-2 text-xs text-[#A3A3A3]">
+            Turning ideas into digital experiences
             <Icons.Heart size={14} fill="#E50914" color="#E50914" />
-            by <span className="font-semibold text-white">Mohit</span>
           </p>
 
           <a
