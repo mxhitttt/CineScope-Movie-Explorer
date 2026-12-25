@@ -47,11 +47,10 @@ function getOptimizedPoster(url: string | null): OptimizedPoster | null {
     };
 
     return {
-      src: getSizedUrl("w342"),
+      src: getSizedUrl("w185"),
       srcSet: [
         `${getSizedUrl("w185")} 185w`,
         `${getSizedUrl("w342")} 342w`,
-        `${getSizedUrl("w500")} 500w`,
       ].join(", "),
     };
   } catch {
@@ -87,7 +86,7 @@ function MovieCard({
             <img
               src={poster.src}
               srcSet={poster.srcSet}
-              sizes="(max-width: 639px) 44vw, (max-width: 1023px) 28vw, 224px"
+              sizes="(min-width: 1600px) 237px, (min-width: 1280px) calc((100vw - 180px) / 6), (min-width: 1024px) 22vw, (min-width: 640px) 28vw, 44vw"
               alt={`${movie.title} movie poster`}
               width={342}
               height={513}
@@ -108,9 +107,7 @@ function MovieCard({
 
         <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 rounded-lg border border-white/10 bg-black/80 px-2.5 py-1.5 backdrop-blur-sm">
           <Star size={14} fill="#E50914" color="#E50914" />
-          <span className="text-xs font-bold text-white">
-            {rating}
-          </span>
+          <span className="text-xs font-bold text-white">{rating}</span>
         </div>
 
         {onToggleWatchlist && (
@@ -153,9 +150,7 @@ function MovieCard({
         </Link>
 
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-[#A3A3A3]">
-            {releaseYear}
-          </span>
+          <span className="text-xs text-[#A3A3A3]">{releaseYear}</span>
 
           <span className="flex items-center gap-1 text-xs font-medium text-[#A3A3A3]">
             <Star size={12} color="#E50914" />

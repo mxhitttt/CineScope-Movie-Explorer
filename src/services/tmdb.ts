@@ -13,18 +13,21 @@ const API_HEADERS = {
   Authorization: `Bearer ${TMDB_TOKEN}`,
 };
 
-// -----------------------------
-// Pagination Helper
-// -----------------------------
+const CACHE_TTL = 5 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 100;
+
+type CacheEntry = {
+  data: unknown;
+  expiresAt: number;
+};
+
+const responseCache = new Map<string, CacheEntry>();
+const pendingRequests = new Map<string, Promise<unknown>>();
 
 function getPageParam(page: number): string {
   const safePage = Math.min(500, Math.max(1, Math.floor(page)));
   return String(safePage);
 }
-
-// -----------------------------
-// TypeScript Types
-// -----------------------------
 
 export interface TMDBMovie {
   id: number;
@@ -120,10 +123,6 @@ export interface TMDBMovieDetails extends TMDBMovie {
   similar: TMDBMovieResponse;
 }
 
-// -----------------------------
-// API Request Handler
-// -----------------------------
-
 async function tmdbFetch<T>(
   endpoint: string,
   params: Record<string, string> = {}
@@ -136,29 +135,69 @@ async function tmdbFetch<T>(
     url.searchParams.set(key, value);
   }
 
-  const response = await fetch(url, {
-    headers: API_HEADERS,
-  });
+  const cacheKey = url.toString();
+  const now = Date.now();
 
-  if (!response.ok) {
-    let message = `TMDB API error: ${response.status}`;
+  const cached = responseCache.get(cacheKey);
 
-    try {
-      const errorData = await response.json();
-      message = errorData.status_message || message;
-    } catch {
-      // Keep the default error message.
-    }
-
-    throw new Error(message);
+  if (cached && cached.expiresAt > now) {
+    return cached.data as T;
   }
 
-  return response.json() as Promise<T>;
-}
+  if (cached) {
+    responseCache.delete(cacheKey);
+  }
 
-// -----------------------------
-// Image URL Helper
-// -----------------------------
+  const pending = pendingRequests.get(cacheKey);
+
+  if (pending) {
+    return pending as Promise<T>;
+  }
+
+  const request = (async (): Promise<T> => {
+    const response = await fetch(url, {
+      headers: API_HEADERS,
+    });
+
+    if (!response.ok) {
+      let message = `TMDB API error: ${response.status}`;
+
+      try {
+        const errorData = await response.json();
+        message = errorData.status_message || message;
+      } catch {
+        // Keep default error message.
+      }
+
+      throw new Error(message);
+    }
+
+    const data = (await response.json()) as T;
+
+    if (responseCache.size >= MAX_CACHE_ENTRIES) {
+      const oldestKey = responseCache.keys().next().value;
+
+      if (oldestKey) {
+        responseCache.delete(oldestKey);
+      }
+    }
+
+    responseCache.set(cacheKey, {
+      data,
+      expiresAt: Date.now() + CACHE_TTL,
+    });
+
+    return data;
+  })();
+
+  pendingRequests.set(cacheKey, request);
+
+  try {
+    return await request;
+  } finally {
+    pendingRequests.delete(cacheKey);
+  }
+}
 
 export function getImageUrl(
   path: string | null,
@@ -168,10 +207,6 @@ export function getImageUrl(
 
   return `${IMAGE_BASE_URL}/${size}${path}`;
 }
-
-// -----------------------------
-// Movie Categories
-// -----------------------------
 
 export const getTrendingMovies = (page: number = 1) =>
   tmdbFetch<TMDBMovieResponse>("/trending/movie/week", {
@@ -200,10 +235,6 @@ export const getNowPlayingMovies = (page: number = 1) =>
     page: getPageParam(page),
   });
 
-// -----------------------------
-// Genres
-// -----------------------------
-
 export const getMovieGenres = () =>
   tmdbFetch<{ genres: TMDBGenre[] }>("/genre/movie/list");
 
@@ -217,10 +248,6 @@ export const getMoviesByGenre = (
     sort_by: "popularity.desc",
   });
 
-// -----------------------------
-// Search
-// -----------------------------
-
 export const searchMovies = (
   query: string,
   page: number = 1
@@ -231,10 +258,6 @@ export const searchMovies = (
     include_adult: "false",
     region: "IN",
   });
-
-// -----------------------------
-// Movie Details
-// -----------------------------
 
 export const getMovieDetails = (movieId: number) =>
   tmdbFetch<TMDBMovieDetails>(`/movie/${movieId}`, {

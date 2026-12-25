@@ -67,24 +67,38 @@ const PATH_CATEGORIES: Record<string, Category> = {
   "/top-rated": "top-rated",
 };
 
+// Cache trailer results so the same movie is not requested repeatedly.
+const trailerCache = new Map<number, string | null>();
+
 function getResponsiveHeroImage(movie: TMDBMovie) {
   if (movie.backdrop_path) {
-    const small = getImageUrl(movie.backdrop_path, "w780");
+    const small = getImageUrl(movie.backdrop_path, "w500");
+    const medium = getImageUrl(movie.backdrop_path, "w780");
     const large = getImageUrl(movie.backdrop_path, "w1280");
 
     return {
-      src: large,
-      srcSet: `${small} 780w, ${large} 1280w`,
+      src: medium || small || large,
+      srcSet: [
+        small ? `${small} 500w` : "",
+        medium ? `${medium} 780w` : "",
+        large ? `${large} 1280w` : "",
+      ]
+        .filter(Boolean)
+        .join(", "),
     };
   }
 
-  const poster = getImageUrl(movie.poster_path, "w500");
+  const smallPoster = getImageUrl(movie.poster_path, "w342");
+  const largePoster = getImageUrl(movie.poster_path, "w500");
 
   return {
-    src: poster,
-    srcSet: poster
-      ? `${getImageUrl(movie.poster_path, "w342")} 342w, ${poster} 500w`
-      : undefined,
+    src: smallPoster || largePoster,
+    srcSet: [
+      smallPoster ? `${smallPoster} 342w` : "",
+      largePoster ? `${largePoster} 500w` : "",
+    ]
+      .filter(Boolean)
+      .join(", "),
   };
 }
 
@@ -121,6 +135,7 @@ function Explore() {
 
   const watchlistInFlightRef = useRef<Set<number>>(new Set());
   const requestIdRef = useRef(0);
+  const featuredMovieIdRef = useRef<number | null>(null);
 
   // Sync filters with the current URL.
   useEffect(() => {
@@ -251,19 +266,15 @@ function Explore() {
             case "popular":
               data = await getPopularMovies(page);
               break;
-
             case "top-rated":
               data = await getTopRatedMovies(page);
               break;
-
             case "upcoming":
               data = await getUpcomingMovies(page);
               break;
-
             case "now-playing":
               data = await getNowPlayingMovies(page);
               break;
-
             default:
               data = await getTrendingMovies(page);
           }
@@ -304,16 +315,13 @@ function Explore() {
       return;
     }
 
-    if (watchlistInFlightRef.current.has(movie.id)) {
-      return;
-    }
+    if (watchlistInFlightRef.current.has(movie.id)) return;
 
     watchlistInFlightRef.current.add(movie.id);
     setWatchlistMessage("");
 
     const wasSaved = watchlistIds.includes(movie.id);
 
-    // Optimistic update for an instant UI response.
     setWatchlistIds((current) =>
       wasSaved
         ? current.filter((id) => id !== movie.id)
@@ -341,7 +349,6 @@ function Explore() {
     } catch (err) {
       console.error("Watchlist update error:", err);
 
-      // Roll back the optimistic update if the request fails.
       setWatchlistIds((current) =>
         wasSaved
           ? current.includes(movie.id)
@@ -374,98 +381,102 @@ function Explore() {
 
   const featuredMovie = featuredMovies[featuredIndex] || null;
 
+  featuredMovieIdRef.current = featuredMovie?.id ?? null;
+
   const featuredHeroImage = featuredMovie
     ? getResponsiveHeroImage(featuredMovie)
     : null;
 
-  // Load the YouTube trailer for the currently featured movie.
+  // Reset the previous movie's trailer when the featured movie changes.
   useEffect(() => {
-    if (!featuredMovie || loading || !isDefaultCollection) {
-      setTrailerUrl(null);
-      setTrailerLoading(false);
+    setTrailerUrl(null);
+    setTrailerLoading(false);
+  }, [featuredMovie?.id]);
+
+  // Load a trailer only when the visitor requests it.
+  const handleLoadTrailer = async () => {
+    if (!featuredMovie || trailerLoading) return;
+
+    const movieId = featuredMovie.id;
+
+    if (trailerCache.has(movieId)) {
+      setTrailerUrl(trailerCache.get(movieId) ?? null);
       return;
     }
 
-    const controller = new AbortController();
-    let active = true;
+    setTrailerLoading(true);
 
-    async function loadTrailer() {
-      setTrailerUrl(null);
-      setTrailerLoading(true);
+    try {
+      const token = import.meta.env.VITE_TMDB_TOKEN;
 
-      try {
-        const token = import.meta.env.VITE_TMDB_TOKEN;
+      if (!token) {
+        throw new Error("TMDB token is missing.");
+      }
 
-        if (!token) {
-          return;
+      const response = await fetch(
+        `https://api.themoviedb.org/3/movie/${movieId}/videos?language=en-US`,
+        {
+          headers: {
+            accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
         }
+      );
 
-        const response = await fetch(
-          `https://api.themoviedb.org/3/movie/${featuredMovie.id}/videos?language=en-US`,
-          {
-            headers: {
-              accept: "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-            signal: controller.signal,
-          }
+      if (!response.ok) {
+        throw new Error("Unable to load movie trailer.");
+      }
+
+      const data: {
+        results: {
+          key: string;
+          site: string;
+          type: string;
+          official?: boolean;
+        }[];
+      } = await response.json();
+
+      const videos = data.results || [];
+
+      const selectedTrailer =
+        videos.find(
+          (video) =>
+            video.site === "YouTube" &&
+            video.type === "Trailer" &&
+            video.official
+        ) ||
+        videos.find(
+          (video) =>
+            video.site === "YouTube" && video.type === "Trailer"
+        ) ||
+        videos.find(
+          (video) =>
+            video.site === "YouTube" && video.type === "Teaser"
         );
 
-        if (!response.ok) {
-          throw new Error("Unable to load movie trailer.");
-        }
+      const url = selectedTrailer?.key
+        ? `https://www.youtube.com/watch?v=${selectedTrailer.key}`
+        : null;
 
-        const data: {
-          results: {
-            key: string;
-            site: string;
-            type: string;
-            official?: boolean;
-            name: string;
-          }[];
-        } = await response.json();
+      trailerCache.set(movieId, url);
 
-        const videos = data.results || [];
+      if (featuredMovieIdRef.current === movieId) {
+        setTrailerUrl(url);
+      }
+    } catch (err) {
+      console.error("Trailer loading error:", err);
 
-        const selectedTrailer =
-          videos.find(
-            (video) =>
-              video.site === "YouTube" &&
-              video.type === "Trailer" &&
-              video.official
-          ) ||
-          videos.find(
-            (video) =>
-              video.site === "YouTube" && video.type === "Trailer"
-          ) ||
-          videos.find(
-            (video) =>
-              video.site === "YouTube" && video.type === "Teaser"
-          );
-
-        if (active && selectedTrailer?.key) {
-          setTrailerUrl(
-            `https://www.youtube.com/watch?v=${selectedTrailer.key}`
-          );
-        }
-      } catch (err) {
-        if (err instanceof Error && err.name !== "AbortError") {
-          console.error("Trailer loading error:", err);
-        }
-      } finally {
-        if (active) {
-          setTrailerLoading(false);
-        }
+      if (featuredMovieIdRef.current === movieId) {
+        setWatchlistMessage(
+          "Unable to load the trailer. Please try again."
+        );
+      }
+    } finally {
+      if (featuredMovieIdRef.current === movieId) {
+        setTrailerLoading(false);
       }
     }
-
-    void loadTrailer();
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [featuredMovie?.id, loading, isDefaultCollection]);
+  };
 
   const visibleMovies = useMemo(
     () =>
@@ -509,9 +520,7 @@ function Explore() {
       setFeaturedIndex((current) => (current + 1) % featuredMovies.length);
     }, 4500);
 
-    return () => {
-      window.clearInterval(interval);
-    };
+    return () => window.clearInterval(interval);
   }, [isDefaultCollection, featuredMovies.length, loading, heroPaused]);
 
   const handleCategoryChange = (category: Category) => {
@@ -577,7 +586,6 @@ function Explore() {
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#090909] text-white">
-      {/* Cinematic featured hero */}
       {featuredMovie && !loading && (
         <section
           className="relative isolate h-[min(660px,calc(100svh-5rem))] min-h-[530px] overflow-hidden bg-[#090909] sm:min-h-[570px]"
@@ -594,7 +602,7 @@ function Explore() {
             height="720"
             loading="eager"
             decoding="async"
-            fetchPriority="high"
+            fetchPriority={featuredIndex === 0 ? "high" : "low"}
             className="absolute inset-0 h-full w-full object-cover object-center"
           />
 
@@ -603,13 +611,14 @@ function Explore() {
           <div className="absolute inset-0 bg-gradient-to-t from-[#090909] via-transparent to-[#090909]/25" />
 
           <div className="relative mx-auto flex h-full w-full max-w-[1600px] flex-col px-5 pb-20 pt-3 sm:px-8 sm:pt-4 lg:px-12 xl:px-16">
-            {/* Brand lockup */}
             <div className="flex items-center gap-3">
               <img
                 src="/cinescope-logo.webp"
                 alt="CineScope"
                 width="54"
                 height="54"
+                loading="eager"
+                decoding="async"
                 className="h-10 w-10 rounded-full object-cover ring-1 ring-white/15 sm:h-11 sm:w-11"
               />
 
@@ -627,15 +636,12 @@ function Explore() {
               key={featuredMovie.id}
               className="my-auto grid w-full grid-cols-1 items-center gap-8 py-8 md:grid-cols-[minmax(0,1fr)_minmax(230px,310px)] lg:grid-cols-[minmax(0,1fr)_minmax(260px,360px)] lg:gap-14"
             >
-              {/* Film information */}
               <div className="max-w-3xl">
                 <div className="mb-5 flex flex-wrap items-center gap-3">
                   <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/75">
                     Featured film
                   </span>
-
                   <span className="text-white/30">/</span>
-
                   <span className="text-[10px] uppercase tracking-[0.16em] text-white/55">
                     {selectedCategory.replace("-", " ")}
                   </span>
@@ -675,7 +681,6 @@ function Explore() {
                   >
                     <Play size={15} fill="currentColor" />
                     Explore Film
-
                     <ArrowUpRight
                       size={15}
                       className="transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
@@ -686,7 +691,6 @@ function Explore() {
                     href="#movie-collection"
                     onClick={(event) => {
                       event.preventDefault();
-
                       document
                         .getElementById("movie-collection")
                         ?.scrollIntoView({
@@ -702,7 +706,6 @@ function Explore() {
                 </div>
               </div>
 
-              {/* Cinematic trailer preview */}
               <div className="hidden w-full justify-self-end md:block">
                 {trailerUrl ? (
                   <a
@@ -718,6 +721,7 @@ function Explore() {
                         alt=""
                         loading="lazy"
                         decoding="async"
+                        fetchPriority="low"
                         className="h-full w-full scale-100 object-cover object-center opacity-75 transition duration-700 group-hover:scale-105 group-hover:opacity-90"
                       />
 
@@ -725,11 +729,7 @@ function Explore() {
 
                       <div className="absolute inset-0 flex items-center justify-center">
                         <span className="flex size-[58px] items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-lg backdrop-blur-sm transition duration-300 group-hover:scale-110 group-hover:border-white group-hover:bg-[#E50914]">
-                          <Play
-                            size={21}
-                            fill="currentColor"
-                            className="ml-1"
-                          />
+                          <Play size={21} fill="currentColor" className="ml-1" />
                         </span>
                       </div>
 
@@ -737,7 +737,6 @@ function Explore() {
                         <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white">
                           Official trailer
                         </span>
-
                         <Volume2 size={14} className="text-white/75" />
                       </div>
                     </div>
@@ -747,13 +746,12 @@ function Explore() {
                         <p className="text-[9px] uppercase tracking-[0.18em] text-white/45">
                           Now showing
                         </p>
-
                         <p className="mt-1 line-clamp-1 text-xs font-semibold text-white">
                           {featuredMovie.title}
                         </p>
                       </div>
 
-                      <span className="ml-3 shrink-0 text-[9px] font-bold uppercase tracking-[0.14em] text-[#E50914]">
+                      <span className="ml-3 shrink-0 text-[9px] font-bold uppercase tracking-[0.14em] text-[#FF5C65]">
                         Watch
                         <ArrowUpRight size={12} className="ml-1 inline" />
                       </span>
@@ -768,7 +766,6 @@ function Explore() {
                       <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/55">
                         CineScope selection
                       </span>
-
                       <Film size={17} className="text-white/40" />
                     </div>
 
@@ -786,20 +783,29 @@ function Explore() {
                       </p>
                     </div>
 
-                    <div className="relative flex items-center gap-2">
-                      <span className="h-px w-8 bg-[#E50914]" />
+                    <div className="relative flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="h-px w-8 bg-[#E50914]" />
+                        <span className="text-[9px] uppercase tracking-[0.17em] text-white/55">
+                          {String(featuredIndex + 1).padStart(2, "0")} —{" "}
+                          {String(featuredMovies.length).padStart(2, "0")}
+                        </span>
+                      </div>
 
-                      <span className="text-[9px] uppercase tracking-[0.17em] text-white/55">
-                        {String(featuredIndex + 1).padStart(2, "0")} —{" "}
-                        {String(featuredMovies.length).padStart(2, "0")}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={handleLoadTrailer}
+                        disabled={trailerLoading}
+                        className="rounded-md border border-white/25 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-white transition hover:border-[#E50914] hover:bg-[#E50914] disabled:cursor-wait disabled:opacity-50"
+                      >
+                        {trailerLoading ? "Loading..." : "Find Trailer"}
+                      </button>
                     </div>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Interactive five-movie progress indicators */}
             <div
               className="absolute bottom-0 left-0 right-0 flex gap-1 px-5 sm:px-8 lg:px-12 xl:px-16"
               role="group"
@@ -862,7 +868,7 @@ function Explore() {
         <section id="movie-collection" className="scroll-mt-24 pt-12">
           <div className="mb-7 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-[#E50914]">
+              <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-[#FF5C65]">
                 The collection
               </p>
 
@@ -880,7 +886,7 @@ function Explore() {
             <div className="relative w-full lg:max-w-[360px]">
               <Search
                 size={19}
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-[#737373]"
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-[#A3A3A3]"
               />
 
               <input
@@ -905,7 +911,6 @@ function Explore() {
             </div>
           </div>
 
-          {/* Movie categories */}
           <div className="mb-7 flex gap-2 overflow-x-auto border-b border-[#292929] pb-3">
             {CATEGORIES.map((category) => (
               <button
@@ -930,7 +935,6 @@ function Explore() {
             ))}
           </div>
 
-          {/* Genre filters */}
           <div className="mb-9">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-[#A3A3A3]">
@@ -980,7 +984,6 @@ function Explore() {
             </div>
           </div>
 
-          {/* Collection heading */}
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h3 className="text-xl font-bold sm:text-2xl">
@@ -991,7 +994,7 @@ function Explore() {
                     : heading}
               </h3>
 
-              <p className="mt-1 text-xs text-[#737373]">
+              <p className="mt-1 text-xs text-[#8A8A8A]">
                 {searchQuery
                   ? `Results for "${searchQuery}"`
                   : "Discover your next favourite movie"}
@@ -1005,7 +1008,6 @@ function Explore() {
             )}
           </div>
 
-          {/* Watchlist feedback */}
           {watchlistMessage && (
             <div
               role="status"
@@ -1015,13 +1017,10 @@ function Explore() {
             </div>
           )}
 
-          {/* Error state */}
           {error && (
             <div className="rounded-xl border border-[#292929] bg-[#171717] p-8 text-center">
-              <Film size={36} className="mx-auto mb-4 text-[#E50914]" />
-
+              <Film size={36} className="mx-auto mb-4 text-[#FF5C65]" />
               <h3 className="font-bold">Unable to load movies</h3>
-
               <p className="mt-2 text-sm text-[#A3A3A3]">{error}</p>
 
               <button
@@ -1034,7 +1033,6 @@ function Explore() {
             </div>
           )}
 
-          {/* Loading skeletons */}
           {loading && (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {Array.from({ length: 12 }).map((_, index) => (
@@ -1043,20 +1041,16 @@ function Explore() {
             </div>
           )}
 
-          {/* Empty state */}
           {!loading && !error && visibleMovies.length === 0 && (
             <div className="rounded-xl border border-[#292929] bg-[#171717] px-5 py-16 text-center">
               <Film size={40} className="mx-auto mb-4 text-[#737373]" />
-
               <h3 className="text-lg font-bold">No Movies Found</h3>
-
               <p className="mt-2 text-sm text-[#A3A3A3]">
                 Try another search or genre.
               </p>
             </div>
           )}
 
-          {/* Movie grid and pagination */}
           {!loading && !error && visibleMovies.length > 0 && (
             <>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">

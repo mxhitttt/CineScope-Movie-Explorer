@@ -9,7 +9,6 @@ import {
   Flame,
   Sparkles,
   Skull,
-  Film,
   ArrowDown,
   Clapperboard,
 } from "lucide-react";

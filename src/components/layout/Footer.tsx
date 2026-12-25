@@ -25,6 +25,7 @@ const genreLinks = [
   { label: "Sci-Fi", path: "/explore?genre=878" },
   { label: "Thriller", path: "/explore?genre=53" },
 ];
+
 function Footer() {
   const [copied, setCopied] = useState(false);
   const currentYear = new Date().getFullYear();
@@ -53,12 +54,16 @@ function Footer() {
                 <img
                   src="/cinescope-logo.webp"
                   alt="CineScope logo"
+                  width={56}
+                  height={56}
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full scale-150 object-cover"
                 />
               </span>
 
               <span className="font-display text-3xl font-extrabold text-white">
-                Cine<span className="text-[#E50914]">Scope</span>
+                Cine<span className="text-[#FF5C65]">Scope</span>
               </span>
             </Link>
 
@@ -95,12 +100,12 @@ function Footer() {
 
           <div className="flex flex-col justify-center rounded-2xl border border-white/10 bg-[#141414] p-6 sm:p-8">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E50914]/10 text-[#E50914]">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E50914]/10 text-[#FF5C65]">
                 <Icons.Mail size={21} />
               </span>
 
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#E50914]">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#FF5C65]">
                   Get in touch
                 </p>
                 <h3 className="mt-1 text-lg font-bold text-white">
@@ -116,12 +121,12 @@ function Footer() {
 
             <div className="mt-6 flex min-w-0 items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090909] p-3 sm:p-4">
               <div className="min-w-0">
-                <p className="mb-1 text-[11px] text-[#737373]">
+                <p className="mb-1 text-[11px] text-[#A3A3A3]">
                   Email address
                 </p>
                 <a
                   href={`mailto:${email}`}
-                  className="break-all text-sm font-medium text-white transition hover:text-[#E50914]"
+                  className="break-all text-sm font-medium text-white transition hover:text-[#FF5C65]"
                 >
                   {email}
                 </a>
@@ -141,7 +146,10 @@ function Footer() {
               </button>
             </div>
 
-            <p className="mt-3 min-h-4 text-xs text-[#737373]" aria-live="polite">
+            <p
+              className="mt-3 min-h-4 text-xs text-[#A3A3A3]"
+              aria-live="polite"
+            >
               {copied
                 ? "Email copied successfully!"
                 : "Click the copy icon to copy the email address."}
@@ -159,7 +167,7 @@ function Footer() {
                 <li key={link.label}>
                   <Link
                     to={link.path}
-                    className="text-sm text-[#A3A3A3] transition hover:text-[#E50914]"
+                    className="text-sm text-[#A3A3A3] transition hover:text-[#FF5C65]"
                   >
                     {link.label}
                   </Link>
@@ -177,7 +185,7 @@ function Footer() {
                 <li key={link.label}>
                   <Link
                     to={link.path}
-                    className="text-sm text-[#A3A3A3] transition hover:text-[#E50914]"
+                    className="text-sm text-[#A3A3A3] transition hover:text-[#FF5C65]"
                   >
                     {link.label}
                   </Link>
@@ -192,23 +200,23 @@ function Footer() {
             </h3>
             <ul className="space-y-4 text-sm text-[#A3A3A3]">
               <li className="flex items-center gap-2">
-                <Icons.Film size={16} className="text-[#E50914]" />
+                <Icons.Film size={16} className="text-[#FF5C65]" />
                 Movie Discovery
               </li>
               <li className="flex items-center gap-2">
-                <Icons.Clapperboard size={16} className="text-[#E50914]" />
+                <Icons.Clapperboard size={16} className="text-[#FF5C65]" />
                 Movie Trailers
               </li>
               <li className="flex items-center gap-2">
-                <Icons.Users size={16} className="text-[#E50914]" />
+                <Icons.Users size={16} className="text-[#FF5C65]" />
                 Cast & Crew Details
               </li>
               <li className="flex items-center gap-2">
-                <Icons.Bookmark size={16} className="text-[#E50914]" />
+                <Icons.Bookmark size={16} className="text-[#FF5C65]" />
                 Personal Watchlist
               </li>
               <li className="flex items-center gap-2">
-                <Icons.Database size={16} className="text-[#E50914]" />
+                <Icons.Database size={16} className="text-[#FF5C65]" />
                 TMDB Movie Data
               </li>
             </ul>
@@ -220,7 +228,7 @@ function Footer() {
             </h3>
 
             <h4 className="text-xl font-bold text-white">
-              Built by <span className="text-[#E50914]">Mohit</span>
+              Built by <span className="text-[#FF5C65]">Mohit</span>
             </h4>
 
             <p className="mt-3 text-sm leading-7 text-[#A3A3A3]">
@@ -232,7 +240,7 @@ function Footer() {
               href="https://mohitttt.site.je"
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-white transition hover:text-[#E50914]"
+              className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-white transition hover:text-[#FF5C65]"
             >
               Visit My Portfolio
               <Icons.ArrowUpRight size={16} />
@@ -271,7 +279,7 @@ function Footer() {
         </div>
 
         <div className="flex flex-col gap-5 pt-7 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-center text-xs leading-6 text-[#737373] sm:text-left">
+          <p className="text-center text-xs leading-6 text-[#A3A3A3] sm:text-left">
             © {currentYear} CineScope. All rights reserved.
           </p>
 
@@ -284,7 +292,7 @@ function Footer() {
             href="https://www.themoviedb.org/"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-center text-xs leading-5 text-[#737373] transition hover:text-white"
+            className="text-center text-xs leading-5 text-[#A3A3A3] transition hover:text-white"
           >
             This product uses the TMDB API but is not endorsed or certified by TMDB.
           </a>

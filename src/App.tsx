@@ -3,11 +3,11 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import Navbar from "./components/layout/Navbar";
-import Footer from "./components/layout/Footer";
 import ProtectedRoute from "./components/layout/ProtectedRoute";
 
 import Explore from "./pages/Explore";
 
+const Footer = lazy(() => import("./components/layout/Footer"));
 const MovieDetails = lazy(() => import("./pages/MovieDetails"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Auth = lazy(() => import("./pages/Auth"));
@@ -66,7 +66,9 @@ function App() {
           </Suspense>
         </main>
 
-        <Footer />
+        <Suspense fallback={null}>
+          <Footer />
+        </Suspense>
       </div>
     </BrowserRouter>
   );

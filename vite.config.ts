@@ -6,9 +6,11 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
 
-  build: {
-    cssMinify: true,
-    cssCodeSplit: true,
-    reportCompressedSize: true,
-  },
+ build: {
+  sourcemap: true,
+  cssMinify: true,
+  cssCodeSplit: true,
+  reportCompressedSize: true,
+},
 });
+
